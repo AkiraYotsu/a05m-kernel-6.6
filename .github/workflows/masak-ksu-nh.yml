@@ -30,29 +30,25 @@ jobs:
           tar -xzf toolchain.tar.gz
           rm -f toolchain.tar.gz
 
-      - name: Suntik Driver NetHunter NFC & USB Serial
+      - name: Suntik Driver NFC Arsenal ke Overlay Config
         run: |
-          DEFCONFIG=$(find . -path "*/arch/arm64/configs/*" \( -name "*a05*" -o -name "*gki_defconfig" \) | head -n 1)
-          if [ -z "$DEFCONFIG" ]; then
-            echo "Defconfig tidak ketemu! Isi folder:"
-            ls -la
+          # Cari file overlay kernelsu.config atau S96818AA1.config milik A05 (jangan sentuh gki_defconfig!)
+          OVERLAY=$(find . -name "kernelsu.config" -o -name "S96818AA1.config" | head -n 1)
+          if [ -z "$OVERLAY" ]; then
+            echo "File overlay tidak ketemu!"
+            find . -name "*.config"
             exit 1
           fi
-          echo "Menyuntikkan config ke: $DEFCONFIG"
-          cat << 'EOF' >> "$DEFCONFIG"
-          CONFIG_KSU=y
-          CONFIG_KPROBES=y
-          CONFIG_HAVE_KPROBES=y
-          CONFIG_KPROBE_EVENTS=y
+          echo "Menyuntikkan driver NetHunter NFC & Serial ke: $OVERLAY"
+          cat << 'EOF' >> "$OVERLAY"
           CONFIG_USB_ACM=y
           CONFIG_USB_SERIAL=y
           CONFIG_USB_SERIAL_GENERIC=y
           CONFIG_USB_SERIAL_CH341=y
           CONFIG_USB_SERIAL_CP210X=y
           CONFIG_USB_SERIAL_FTDI_SIO=y
-          CONFIG_USB_G_HID=y
-          CONFIG_MAC80211=y
-          CONFIG_CFG80211=y
+          CONFIG_USB_SERIAL_PL2303=y
+          CONFIG_USB_HIDDEV=y
           EOF
 
       - name: Eksekusi Masak Kernel
@@ -66,5 +62,5 @@ jobs:
         with:
           name: Hasil-KernelSU-NetHunter-A05
           path: |
-            out/arch/arm64/boot/Image*
             *.zip
+            **/mgk_64_k66_kernel_aarch64.user/Image*
