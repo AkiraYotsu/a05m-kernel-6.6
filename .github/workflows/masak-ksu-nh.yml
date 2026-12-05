@@ -30,15 +30,14 @@ jobs:
           tar -xzf toolchain.tar.gz
           rm -f toolchain.tar.gz
 
-      - name: Pastikan KernelSU Terbaru & Suntik Driver NetHunter NFC
+      - name: Suntik Driver NetHunter NFC & USB Serial
         run: |
-          # Kalau folder KernelSU belum tertarik penuh, tarik otomatis
-          if [ ! -d "KernelSU" ]; then
-            curl -LSs "https://githubusercontent.com" | bash -
+          DEFCONFIG=$(find . -path "*/arch/arm64/configs/*" \( -name "*a05*" -o -name "*gki_defconfig" \) | head -n 1)
+          if [ -z "$DEFCONFIG" ]; then
+            echo "Defconfig tidak ketemu! Isi folder:"
+            ls -la
+            exit 1
           fi
-
-          # Cari file defconfig A05 dan suntikkan config KSU + NFC Arsenal
-          DEFCONFIG=$(find arch/arm64/configs -name "*a05*" -o -name "*gki*" | head -n 1)
           echo "Menyuntikkan config ke: $DEFCONFIG"
           cat << 'EOF' >> "$DEFCONFIG"
           CONFIG_KSU=y
@@ -47,6 +46,7 @@ jobs:
           CONFIG_KPROBE_EVENTS=y
           CONFIG_USB_ACM=y
           CONFIG_USB_SERIAL=y
+          CONFIG_USB_SERIAL_GENERIC=y
           CONFIG_USB_SERIAL_CH341=y
           CONFIG_USB_SERIAL_CP210X=y
           CONFIG_USB_SERIAL_FTDI_SIO=y
