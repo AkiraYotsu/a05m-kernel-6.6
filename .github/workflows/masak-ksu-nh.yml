@@ -30,7 +30,7 @@ jobs:
           tar -xzf toolchain.tar.gz
           rm -f toolchain.tar.gz
 
-      - name: Pasang KernelSU-Next & Buka Gembok Absen .ko Kleaf
+      - name: Pasang KernelSU-Next & Buka Gembok Bazel Kleaf
         run: |
           sudo chmod -R u+w . || true
 
@@ -56,7 +56,7 @@ jobs:
           sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
           cd "$WORKSPACE_ROOT"
 
-          # 3. Lumpuhkan satpam check_defconfig, KMI & Absen Modul GKI (biar tidak nyari cdc-acm.ko!)
+          # 3. Lumpuhkan satpam check_defconfig & KMI Kleaf
           for f in $(find . -type f -name "check_defconfig.py"); do
             chmod 777 "$f"
             printf "#!/usr/bin/env python3\nimport sys\nsys.exit(0)\n" > "$f"
@@ -65,33 +65,29 @@ jobs:
             chmod 666 "$bzl"
             sed -i 's/exit 1/echo "Bypassed Kleaf Check"/g' "$bzl" || true
           done
-          # Hapus paksa cdc-acm, usbserial, ftdi_sio, rfcomm dari daftar wajib .ko GKI kalau diubah jadi =y!
-          for mlist in $(find . -type f \( -name "modules.list*" -o -name "*gki_aarch64_modules*" \)); do
-            chmod 666 "$mlist"
-            sed -i -E '/cdc-acm\.ko|usbserial\.ko|ftdi_sio\.ko|rfcomm\.ko|btusb\.ko|hidp\.ko|rtl8150\.ko/d' "$mlist" || true
-          done
           find . -type f \( -name "*.bzl" -o -name "BUILD.bazel" \) -exec sed -i \
             -e 's/check_defconfig = "minimized"/check_defconfig = "disabled"/g' \
             -e 's/check_defconfig = "match"/check_defconfig = "disabled"/g' \
             -e 's/trim_nonlisted_kmi = True/trim_nonlisted_kmi = False/g' \
             -e 's/kmi_symbol_list_strict_mode = True/kmi_symbol_list_strict_mode = False/g' {} + 2>/dev/null || true
 
-      - name: Suntik Paket TOTALITAS NetHunter FULL Arsenal
+      - name: Suntik Paket TOTALITAS NetHunter (4 File Absen Bazel Aman =m)
         run: |
+          # 4 simbol GKI (USB_ACM, USB_SERIAL, FTDI_SIO, BT_RFCOMM) dikunci =m sesuai absen Bazel baris 2915-2918!
           cat << 'EOF' > /tmp/nh_configs.txt
           CONFIG_KSU=y
           CONFIG_KPROBES=y
           CONFIG_HAVE_KPROBES=y
           CONFIG_KPROBE_EVENTS=y
           CONFIG_SYSVIPC=y
-          CONFIG_USB_ACM=y
-          CONFIG_USB_SERIAL=y
+          CONFIG_USB_ACM=m
+          CONFIG_USB_SERIAL=m
           CONFIG_USB_SERIAL_GENERIC=y
-          CONFIG_USB_SERIAL_CH341=y
-          CONFIG_USB_SERIAL_CP210X=y
-          CONFIG_USB_SERIAL_FTDI_SIO=y
-          CONFIG_USB_SERIAL_PL2303=y
-          CONFIG_USB_SERIAL_ARK3116=y
+          CONFIG_USB_SERIAL_CH341=m
+          CONFIG_USB_SERIAL_CP210X=m
+          CONFIG_USB_SERIAL_FTDI_SIO=m
+          CONFIG_USB_SERIAL_PL2303=m
+          CONFIG_USB_SERIAL_ARK3116=m
           CONFIG_USB_CONFIGFS_F_HID=y
           CONFIG_USB_CONFIGFS_RNDIS=y
           CONFIG_USB_CONFIGFS_ECM=y
@@ -99,12 +95,12 @@ jobs:
           CONFIG_USB_CONFIGFS_MASS_STORAGE=y
           CONFIG_HIDRAW=y
           CONFIG_USB_HIDDEV=y
-          CONFIG_BT_RFCOMM=y
+          CONFIG_BT_RFCOMM=m
           CONFIG_BT_RFCOMM_TTY=y
-          CONFIG_BT_HCIBTUSB=y
+          CONFIG_BT_HCIBTUSB=m
           CONFIG_BT_HCIBTUSB_BCM=y
           CONFIG_BT_HCIBTUSB_RTL=y
-          CONFIG_BT_HCIVHCI=y
+          CONFIG_BT_HCIVHCI=m
           CONFIG_CFG80211_WEXT=y
           CONFIG_MAC80211_MESH=y
           CONFIG_WLAN_VENDOR_ATH=y
@@ -153,11 +149,12 @@ jobs:
             exit 1
           fi
 
-      - name: Upload Hasil Masakan (Zip & Image)
+      - name: Upload Hasil Masakan (Zip, Image & Modul .ko)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: NetHunter-TOTALITAS-KSUNext-A05
           path: |
             *.zip
-            **/Image*
+            **/mgk_64_k66_kernel_aarch64.user/Image*
+            **/mgk_64_k66_kernel_aarch64.user/*.ko
