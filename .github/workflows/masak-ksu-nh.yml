@@ -13,12 +13,13 @@ jobs:
           fetch-depth: 1
           submodules: recursive
 
-      - name: Download KernelSU-Next Resmi (Anti-Potong URL)
+      - name: Download KernelSU-Next Publik (Tanpa Bentrok Auth)
         uses: actions/checkout@v4
         with:
           repository: KernelSU-Next/KernelSU-Next
-          ref: next
           path: ksu_next_src
+          token: ''
+          persist-credentials: false
 
       - name: Bebaskan Ruang Disk Server GitHub
         run: |
