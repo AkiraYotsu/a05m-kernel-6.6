@@ -30,11 +30,11 @@ jobs:
           tar -xzf toolchain.tar.gz
           rm -f toolchain.tar.gz
 
-      - name: Pasang KernelSU-Next & Buka Gembok Bazel Kleaf
+      - name: Pasang KernelSU-Next & Buka Gembok Absen .ko Kleaf
         run: |
           sudo chmod -R u+w . || true
 
-          # 1. Hapus panggilan curl 404 bawaan di dalam build_kernel.sh!
+          # 1. Hapus panggilan curl 404 bawaan di dalam build_kernel.sh
           sed -i '/setup.sh/d' build_kernel.sh
           sed -i '/KernelSU/d' build_kernel.sh
 
@@ -44,7 +44,6 @@ jobs:
           KDIR=$(dirname $(find . -path "*/kernel-6.6/drivers/Kconfig" | head -n 1))
           KDIR=$(dirname "$KDIR")
           WORKSPACE_ROOT=$(pwd)
-          echo "Menanam KernelSU-Next ke dalam: $KDIR"
 
           cd "$KDIR"
           rm -rf KernelSU KernelSU-Next drivers/kernelsu
@@ -55,10 +54,9 @@ jobs:
           sed -i '/kernelsu/d' drivers/Makefile || true
           echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
           sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
-          ls -la drivers/kernelsu/Kconfig
           cd "$WORKSPACE_ROOT"
 
-          # 3. Lumpuhkan satpam check_defconfig & KMI Kleaf
+          # 3. Lumpuhkan satpam check_defconfig, KMI & Absen Modul GKI (biar tidak nyari cdc-acm.ko!)
           for f in $(find . -type f -name "check_defconfig.py"); do
             chmod 777 "$f"
             printf "#!/usr/bin/env python3\nimport sys\nsys.exit(0)\n" > "$f"
@@ -66,6 +64,11 @@ jobs:
           for bzl in $(find . -type f -name "kernel_config.bzl"); do
             chmod 666 "$bzl"
             sed -i 's/exit 1/echo "Bypassed Kleaf Check"/g' "$bzl" || true
+          done
+          # Hapus paksa cdc-acm, usbserial, ftdi_sio, rfcomm dari daftar wajib .ko GKI kalau diubah jadi =y!
+          for mlist in $(find . -type f \( -name "modules.list*" -o -name "*gki_aarch64_modules*" \)); do
+            chmod 666 "$mlist"
+            sed -i -E '/cdc-acm\.ko|usbserial\.ko|ftdi_sio\.ko|rfcomm\.ko|btusb\.ko|hidp\.ko|rtl8150\.ko/d' "$mlist" || true
           done
           find . -type f \( -name "*.bzl" -o -name "BUILD.bazel" \) -exec sed -i \
             -e 's/check_defconfig = "minimized"/check_defconfig = "disabled"/g' \
@@ -146,7 +149,7 @@ jobs:
           chmod +x build_kernel.sh
           if ! bash build_kernel.sh 2>&1 | tee build.log; then
             echo "================ RINGKASAN ERROR ASLI ================"
-            grep -E -i "error:|failed|can't open|undeclared|undefined|missing" build.log | tail -n 40
+            grep -E -i "error:|unable to find|failed|can't open|undeclared|undefined|missing" build.log | tail -n 40
             exit 1
           fi
 
@@ -157,4 +160,4 @@ jobs:
           name: NetHunter-TOTALITAS-KSUNext-A05
           path: |
             *.zip
-            **/mgk_64_k66_kernel_aarch64.user/Image*
+            **/Image*
