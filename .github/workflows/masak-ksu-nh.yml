@@ -38,7 +38,7 @@ jobs:
           sed -i '/setup.sh/d' build_kernel.sh
           sed -i '/KernelSU/d' build_kernel.sh
 
-          # 2. Clone KernelSU-Next pakai variabel terpisah (100% Anti-Potong Chat & Tanpa Token!)
+          # 2. Clone KernelSU-Next pakai variabel terpisah
           GH_HOST="github.com"
           KSU_REPO="KernelSU-Next/KernelSU-Next.git"
           KDIR=$(dirname $(find . -path "*/kernel-6.6/drivers/Kconfig" | head -n 1))
@@ -139,12 +139,6 @@ jobs:
             chmod 666 "$target"
             cat /tmp/nh_configs.txt >> "$target"
           done
-
-          TX_FILE=$(find . -path "*/net/mac80211/tx.c" | head -n 1)
-          if [ -n "$TX_FILE" ]; then
-            chmod 666 "$TX_FILE"
-            sed -i 's/case NL80211_IFTYPE_MONITOR:/case NL80211_IFTYPE_MONITOR:\n\t\tbreak;/g' "$TX_FILE" || true
-          fi
 
       - name: Eksekusi Masak Kernel (Anti Hijau Palsu)
         run: |
