@@ -1,4 +1,4 @@
-name: Masak NetHunter FULL + KSU-Next A05 (Auto 6.6.89 DZF1)
+name: Masak NetHunter FULL + KSU-Next A05 (6.6.89 Kb17)
 
 on:
   workflow_dispatch:
@@ -17,103 +17,46 @@ jobs:
       - name: 2. Bebaskan Ruang Disk & Install Paket Kompilasi
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost
-          df -h
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf lib32ncurses5-dev lib32z1-dev liblz4-tool libncurses5-dev libssl-dev libxml2-utils lzop rsync squashfs-tools xsltproc zip zlib1g-dev python3 python3-pip unzip
-          pip3 install playwright gdown
-          playwright install --with-deps chromium
+          pip3 install gdown
 
-      - name: 3. Auto-Download Source Resmi Samsung 6.6.89 (DZF1)
+      - name: 3. Tarik Commit Murni 6.6.89 dari GitHub (Anti-Kb17)
         run: |
-          mkdir -p /tmp/oss_dl
-          python3 -c '
-          from playwright.sync_api import sync_playwright
-          import os
-          dl_dir = "/tmp/oss_dl"
-          url = "https://" + "opensource." + "https://samsung.com"
-          with sync_playwright() as p:
-              b = p.chromium.launch(headless=True)
-              ctx = b.new_context(accept_downloads=True)
-              pg = ctx.new_page()
-              pg.goto(url, timeout=120000, wait_until="networkidle")
-              pg.wait_for_timeout(4000)
-              rows = pg.locator("tr")
-              clicked = False
-              for i in range(rows.count()):
-                  t = rows.nth(i).inner_text()
-                  if "DZF1" in t or "DZD1" in t:
-                      links = rows.nth(i).locator("a")
-                      for j in range(links.count()):
-                          if any(w in links.nth(j).inner_text() for w in ["Download", "Source", "Opensource"]):
-                              links.nth(j).click()
-                              clicked = True
-                              break
-                  if clicked:
-                      break
-              if not clicked:
-                  raise SystemExit("[FATAL] Baris DZF1 tidak ditemukan di Samsung OSS!")
-              pg.wait_for_timeout(5000)
-              ap = ctx.pages[-1]
-              ap.wait_for_load_state("networkidle")
-              mrows = ap.locator("tr")
-              done = False
-              for i in range(mrows.count()):
-                  rt = mrows.nth(i).inner_text()
-                  if "SM-A055F_15_Opensource.zip" in rt and "DZF1" not in rt:
-                      with ap.expect_download(timeout=600000) as dli:
-                          mrows.nth(i).locator("a, button").last.click(force=True)
-                      dli.value.save_as(os.path.join(dl_dir, "SM-A055F_15_Opensource.zip"))
-                      done = True
-                      break
-              if not done:
-                  for i in range(mrows.count()):
-                      rt = mrows.nth(i).inner_text()
-                      if "SM-A055F_15_Opensource.zip" in rt and "DZF1" not in rt:
-                          mrows.nth(i).locator("input[type=\"checkbox\"]").first.check(force=True)
-                  with ap.expect_download(timeout=600000) as dli:
-                      ap.get_by_text("Download selected", exact=False).click(force=True)
-                  dli.value.save_as(os.path.join(dl_dir, "SM-A055F_15_Opensource.zip"))
-              b.close()
-          '
-          ls -lh /tmp/oss_dl/
-          cd /tmp/oss_dl
-          unzip -q SM-A055F_15_Opensource.zip
-          rm -f SM-A055F_15_Opensource.zip
-          mkdir -p /tmp/oss_kernel
-          for ktar in $(find . -type f -iname "*Kernel*.tar.gz" | sort); do
-            echo "[*] Mengekstrak $ktar ..."
-            tar -xzf "$ktar" -C /tmp/oss_kernel
-          done
-          NEW_K66=$(find /tmp/oss_kernel -type d -name "kernel-6.6" | head -n 1)
-          test -n "$NEW_K66" || { echo "[FATAL] Folder kernel-6.6 tidak ditemukan!"; exit 1; }
-          OSS_ROOT=$(dirname $(dirname "$NEW_K66"))
+          GH_HOST="github.com"
+          rm -rf /tmp/k66_src
+          git clone --filter=blob:none "https://${GH_HOST}/rsuntk/android_kernel_samsung_a05m-6.6.git" /tmp/k66_src
+          cd /tmp/k66_src
+          TARGET_COMMIT=$(git log -S "SUBLEVEL = 89" --pretty=format:"%H" -- Makefile | while read c; do
+            if git show "$c:Makefile" | grep -q "^SUBLEVEL = 89$"; then
+              echo "$c"
+              break
+            fi
+          done)
+          test -n "$TARGET_COMMIT" || { echo "[FATAL] Commit 6.6.89 tidak ditemukan!"; exit 1; }
+          echo "[*] Ditemukan commit murni 6.6.89: $TARGET_COMMIT"
+          git checkout "$TARGET_COMMIT"
+          rm -rf .git
+
           cd "$GITHUB_WORKSPACE"
-          if [ -d "$OSS_ROOT/kernel" ]; then
-            cp -rf "$OSS_ROOT/kernel/"* ./kernel/ 2>/dev/null || true
-          fi
-          if [ -d "./kernel-6.6" ]; then
-            rm -rf ./kernel-6.6
-            cp -rf "$NEW_K66" ./kernel-6.6
-          fi
-          if [ -d "$OSS_ROOT/vendor" ]; then
-            cp -rf "$OSS_ROOT/vendor/"* ./vendor/ 2>/dev/null || true
-          fi
-          MKFILE=$(find . -path "*/kernel-6.6/Makefile" | head -n 1)
-          VER=$(grep -E "^VERSION = " "$MKFILE" | awk "{print \$3}")
-          PAT=$(grep -E "^PATCHLEVEL = " "$MKFILE" | awk "{print \$3}")
-          SUB=$(grep -E "^SUBLEVEL = " "$MKFILE" | awk "{print \$3}")
-          echo "VERSI KERNEL TERPASANG: ${VER}.${PAT}.${SUB}"
-          if [ "$VER" != "6" ] || [ "$PAT" != "6" ] || [ "$SUB" -lt 89 ]; then
-            echo "[FATAL] Versi di bawah 6.6.89! Stop cegah bootloop Kb17!"
+          K66_DEST=$(find . -maxdepth 3 -type d -name "kernel-6.6" | head -n 1)
+          test -n "$K66_DEST" || K66_DEST="./kernel-6.6"
+          rm -rf "$K66_DEST"
+          mv /tmp/k66_src "$K66_DEST"
+
+          SUB=$(grep -E "^SUBLEVEL = " "$K66_DEST/Makefile" | awk '{print $3}')
+          echo "[*] TERKONFIRMASI VERSI KERNEL BARU: 6.6.${SUB}"
+          if [ "$SUB" != "89" ]; then
+            echo "[FATAL] Versi bukan 6.6.89! Build dibatalkan demi keamanan Kb17!"
             exit 1
           fi
-          rm -rf /tmp/oss_dl /tmp/oss_kernel
 
       - name: 4. Download & Ekstrak Toolchain
         run: |
           gdown "1vsQfRgdNHlD0md9tF7j5fpkL_17whzbH" -O toolchain.tar.gz
           tar -xzf toolchain.tar.gz
           rm -f toolchain.tar.gz
+
       - name: 5. Pasang KernelSU-Next v3.4.2 & Daftarkan 37 Modul Resmi
         run: |
           sudo chmod -R u+w . || true
@@ -137,69 +80,68 @@ jobs:
             chmod 777 "$f"
             printf "#!/usr/bin/env python3\nimport sys\nsys.exit(0)\n" > "$f"
           done
-          python3 -c '
-          import glob
-          mods = [
-              "drivers/bluetooth/btrtl.ko",
-              "drivers/net/wireless/ralink/rt2x00/rt2500usb.ko",
-              "drivers/net/wireless/ath/carl9170/carl9170.ko",
-              "drivers/bluetooth/hci_vhci.ko",
-              "drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko",
-              "drivers/usb/serial/ark3116.ko",
-              "drivers/net/wireless/zydas/zd1211rw/zd1211rw.ko",
-              "drivers/net/wireless/ralink/rt2x00/rt2800lib.ko",
-              "drivers/net/wireless/realtek/rtlwifi/rtl8192c/rtl8192c-common.ko",
-              "drivers/net/wireless/realtek/rtlwifi/rtl8192cu/rtl8192cu.ko",
-              "drivers/usb/serial/ch341.ko",
-              "lib/crc-itu-t.ko",
-              "drivers/net/wireless/ralink/rt2x00/rt2x00lib.ko",
-              "drivers/net/wireless/realtek/rtw88/rtw88_8821c.ko",
-              "drivers/net/wireless/realtek/rtw88/rtw88_8822bu.ko",
-              "drivers/net/wireless/ath/ath9k/ath9k_htc.ko",
-              "drivers/net/wireless/realtek/rtw88/rtw88_8821cu.ko",
-              "drivers/net/wireless/realtek/rtlwifi/rtl_usb.ko",
-              "drivers/net/wireless/realtek/rtw88/rtw88_core.ko",
-              "drivers/net/wireless/ath/ath.ko",
-              "drivers/net/wireless/ath/ath9k/ath9k_hw.ko",
-              "drivers/net/wireless/ralink/rt2x00/rt2800usb.ko",
-              "drivers/net/wireless/ath/ath9k/ath9k_common.ko",
-              "drivers/net/wireless/realtek/rtw88/rtw88_usb.ko",
-              "drivers/bluetooth/btintel.ko",
-              "drivers/net/wireless/realtek/rtlwifi/rtlwifi.ko",
-              "drivers/net/wireless/ralink/rt2x00/rt73usb.ko",
-              "drivers/net/wireless/realtek/rtw88/rtw88_8822cu.ko",
-              "drivers/net/wireless/realtek/rtl8xxxu/rtl8xxxu.ko",
-              "drivers/net/wireless/realtek/rtw88/rtw88_8822b.ko",
-              "drivers/bluetooth/btusb.ko",
-              "drivers/usb/serial/pl2303.ko",
-              "drivers/net/wireless/realtek/rtw88/rtw88_8822c.ko",
-              "drivers/net/wireless/realtek/rtl818x/rtl8187/rtl8187.ko",
-              "drivers/net/wireless/mediatek/mt7601u/mt7601u.ko",
-              "drivers/usb/serial/cp210x.ko",
-              "drivers/misc/eeprom/eeprom_93cx6.ko",
-          ]
-          anc = "\"drivers/usb/class/cdc-acm.ko\""
-          for path in glob.glob("**/*", recursive=True):
-              if not (path.endswith(".bzl") or path.endswith("BUILD.bazel") or "modules" in path):
-                  continue
-              try:
-                  with open(path, "r") as f:
-                      txt = f.read()
-                  if anc in txt and "ch341.ko" not in txt:
-                      ins = ",\n    ".join(f"\"{m}\"" for m in mods)
-                      txt = txt.replace(anc, f"{anc},\n    {ins}")
-                      with open(path, "w") as f:
-                          f.write(txt)
-                      print("SUKSES SUNTIK 37 MODUL DI:", path)
-              except Exception:
-                  pass
-          '
+          python3 - << 'EOF'
+import glob
+
+mods = [
+    "drivers/bluetooth/btrtl.ko",
+    "drivers/net/wireless/ralink/rt2x00/rt2500usb.ko",
+    "drivers/net/wireless/ath/carl9170/carl9170.ko",
+    "drivers/bluetooth/hci_vhci.ko",
+    "drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko",
+    "drivers/usb/serial/ark3116.ko",
+    "drivers/net/wireless/zydas/zd1211rw/zd1211rw.ko",
+    "drivers/net/wireless/ralink/rt2x00/rt2800lib.ko",
+    "drivers/net/wireless/realtek/rtlwifi/rtl8192c/rtl8192c-common.ko",
+    "drivers/net/wireless/realtek/rtlwifi/rtl8192cu/rtl8192cu.ko",
+    "drivers/usb/serial/ch341.ko",
+    "lib/crc-itu-t.ko",
+    "drivers/net/wireless/ralink/rt2x00/rt2x00lib.ko",
+    "drivers/net/wireless/realtek/rtw88/rtw88_8821c.ko",
+    "drivers/net/wireless/realtek/rtw88/rtw88_8822bu.ko",
+    "drivers/net/wireless/ath/ath9k/ath9k_htc.ko",
+    "drivers/net/wireless/realtek/rtw88/rtw88_8821cu.ko",
+    "drivers/net/wireless/realtek/rtlwifi/rtl_usb.ko",
+    "drivers/net/wireless/realtek/rtw88/rtw88_core.ko",
+    "drivers/net/wireless/ath/ath.ko",
+    "drivers/net/wireless/ath/ath9k/ath9k_hw.ko",
+    "drivers/net/wireless/ralink/rt2x00/rt2800usb.ko",
+    "drivers/net/wireless/ath/ath9k/ath9k_common.ko",
+    "drivers/net/wireless/realtek/rtw88/rtw88_usb.ko",
+    "drivers/bluetooth/btintel.ko",
+    "drivers/net/wireless/realtek/rtlwifi/rtlwifi.ko",
+    "drivers/net/wireless/ralink/rt2x00/rt73usb.ko",
+    "drivers/net/wireless/realtek/rtw88/rtw88_8822cu.ko",
+    "drivers/net/wireless/realtek/rtl8xxxu/rtl8xxxu.ko",
+    "drivers/net/wireless/realtek/rtw88/rtw88_8822b.ko",
+    "drivers/bluetooth/btusb.ko",
+    "drivers/usb/serial/pl2303.ko",
+    "drivers/net/wireless/realtek/rtw88/rtw88_8822c.ko",
+    "drivers/net/wireless/realtek/rtl818x/rtl8187/rtl8187.ko",
+    "drivers/net/wireless/mediatek/mt7601u/mt7601u.ko",
+    "drivers/usb/serial/cp210x.ko",
+    "drivers/misc/eeprom/eeprom_93cx6.ko",
+]
+
+for path in glob.glob("**/*", recursive=True):
+    if not (path.endswith(".bzl") or path.endswith("BUILD.bazel") or "modules" in path):
+        continue
+    try:
+        with open(path, "r") as f:
+            txt = f.read()
+        if '"drivers/usb/class/cdc-acm.ko"' in txt and '"drivers/usb/serial/ch341.ko"' not in txt:
+            ins = ',\n    '.join(f'"{m}"' for m in mods)
+            txt = txt.replace('"drivers/usb/class/cdc-acm.ko"', f'"drivers/usb/class/cdc-acm.ko",\n    {ins}')
+            with open(path, "w") as f:
+                f.write(txt)
+            print("SUKSES SUNTIK 37 MODUL DI SEBELAH cdc-acm.ko PADA:", path)
+    except Exception:
+        pass
+EOF
 
       - name: 6. Suntik Paket TOTALITAS NetHunter FULL Arsenal
         run: |
-          python3 -c '
-          import glob, os
-          cfgs = """
+          cat << 'EOF' > /tmp/nh_configs.txt
           CONFIG_KSU=y
           CONFIG_KPROBES=y
           CONFIG_HAVE_KPROBES=y
@@ -257,15 +199,10 @@ jobs:
           CONFIG_RTW88_8821CU=y
           CONFIG_WLAN_VENDOR_ZYDAS=y
           CONFIG_ZD1211RW=y
-          """.strip()
-          lines = "\n" + "\n".join(x.strip() for x in cfgs.splitlines()) + "\n"
-          for name in ("gki_defconfig", "mt6768_overlay.config"):
-              for p in glob.glob(f"**/{name}", recursive=True):
-                  os.chmod(p, 0o666)
-                  with open(p, "a") as f:
-                      f.write(lines)
-                  print("SUNTIK CONFIG OK:", p)
-          '
+          EOF
+
+          find . -type f -name "gki_defconfig" -exec sh -c 'chmod 666 "$1" && cat /tmp/nh_configs.txt >> "$1"' _ {} \;
+          find . -type f -name "mt6768_overlay.config" -exec sh -c 'chmod 666 "$1" && cat /tmp/nh_configs.txt >> "$1"' _ {} \;
 
       - name: 7. Eksekusi Masak Kernel & Validasi RAW Image
         run: |
@@ -276,11 +213,12 @@ jobs:
             grep -E -i -A 15 "error:|not copied|unable to find|failed" build.log | tail -n 50
             exit 1
           fi
+
           mkdir -p /tmp/final_out/modules
           RAW_IMG=$(find . -path "*/mgk_64_k66_kernel_aarch64.user/Image" | head -n 1)
           if [ -z "$RAW_IMG" ]; then
             GZ_IMG=$(find . -path "*/mgk_64_k66_kernel_aarch64.user/Image.gz" | head -n 1)
-            test -n "$GZ_IMG" || { echo "[FATAL] Image tidak ditemukan!"; exit 1; }
+            test -n "$GZ_IMG" || { echo "[FATAL] Image maupun Image.gz tidak ditemukan!"; exit 1; }
             gunzip -c "$GZ_IMG" > /tmp/final_out/Image
           else
             cp "$RAW_IMG" /tmp/final_out/Image
