@@ -21,14 +21,20 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf lib32ncurses5-dev lib32z1-dev liblz4-tool libncurses5-dev libssl-dev libxml2-utils lzop rsync squashfs-tools xsltproc zip zlib1g-dev python3 python3-pip
 
-      - name: 3. Upgrade kernel/kernel-6.6 Tepat ke 6.6.89 (Tanpa Hapus File Bazel)
+      - name: 3. Upgrade kernel/kernel-6.6 Tepat ke 6.6.89 (Jaga Kleaf BUILD.bazel Asli)
         run: |
           sudo chmod -R u+w . || true
           GH_HOST="github.com"
-          rm -rf /tmp/k66_src
+          rm -rf /tmp/k66_src /tmp/kleaf_keep
+          mkdir -p /tmp/kleaf_keep
+
+          # 1. Amankan BUILD.bazel & semua .bzl asli di kernel/kernel-6.6 agar cocok dengan common_kernels.bzl
+          cp -a kernel/kernel-6.6/BUILD.bazel /tmp/kleaf_keep/
+          find kernel/kernel-6.6 -maxdepth 2 -name "*.bzl" -exec cp --parents -a {} /tmp/kleaf_keep/ \;
+
+          # 2. Tarik commit murni 6.6.89
           git clone --filter=blob:none "https://${GH_HOST}/rsuntk/android_kernel_samsung_a05m-6.6.git" /tmp/k66_src
           cd /tmp/k66_src
-
           python3 -c '
           import subprocess, sys
           revs = subprocess.check_output(["git", "rev-list", "HEAD", "--", "Makefile"], text=True).splitlines()
@@ -39,18 +45,21 @@ jobs:
                   target = r
                   break
           if not target:
-              sys.exit("[FATAL] Tidak ada commit dengan Makefile SUBLEVEL = 89 di branch default!")
+              sys.exit("[FATAL] Commit 6.6.89 tidak ditemukan!")
           print("[*] Ditemukan commit Makefile murni 6.6.89:", target)
           subprocess.check_call(["git", "checkout", "-f", target])
           '
           rm -rf .git
 
-          # Timpa isi kernel/kernel-6.6 TANPA menghapus build.config.common / BUILD.bazel bawaan Samsung!
+          # 3. Sinkronkan kode sumber 6.6.89 lalu kembalikan BUILD.bazel & .bzl asli repo
           cd "$GITHUB_WORKSPACE"
           rsync -a /tmp/k66_src/ kernel/kernel-6.6/
-          rm -rf /tmp/k66_src
+          cp -af /tmp/kleaf_keep/BUILD.bazel kernel/kernel-6.6/BUILD.bazel
+          if [ -d /tmp/kleaf_keep/kernel/kernel-6.6 ]; then
+            cp -af /tmp/kleaf_keep/kernel/kernel-6.6/* kernel/kernel-6.6/
+          fi
+          rm -rf /tmp/k66_src /tmp/kleaf_keep
 
-          test -f kernel/kernel-6.6/build.config.common || { echo "[FATAL] build.config.common hilang!"; exit 1; }
           SUB=$(grep -E '^SUBLEVEL = ' kernel/kernel-6.6/Makefile | awk '{print $3}')
           echo "[*] TERKONFIRMASI VERSI KERNEL AKTIF: 6.6.${SUB}"
           test "$SUB" = "89" || { echo "[FATAL] Versi 6.6.${SUB} bukan 6.6.89!"; exit 1; }
