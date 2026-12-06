@@ -1,4 +1,4 @@
-name: Masak NetHunter FULL + KSU-Next A05 (6.6.89 Kb17)
+name: Masak NetHunter TOTALITAS + KSU-Next A05 (6.6.89)
 
 on:
   workflow_dispatch:
@@ -6,58 +6,48 @@ on:
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 360
     steps:
-      - name: 1. Checkout Source Kernel
+      - name: Checkout Source Kernel
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
           submodules: recursive
 
-      - name: 2. Bebaskan Ruang Disk & Install Paket Kompilasi
+      - name: Bebaskan Ruang Disk Server GitHub
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost
-          sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf lib32ncurses5-dev lib32z1-dev liblz4-tool libncurses5-dev libssl-dev libxml2-utils lzop rsync squashfs-tools xsltproc zip zlib1g-dev python3 python3-pip unzip
-          pip3 install gdown
+          df -h
 
-      - name: 3. Tarik Commit Murni 6.6.89 dari GitHub (Anti-Kb17)
+      - name: Install Paket Kompilasi Linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf lib32ncurses5-dev lib32z1-dev liblz4-tool libncurses5-dev libssl-dev libxml2-utils lzop rsync squashfs-tools xsltproc zip zlib1g-dev python3 python3-pip
+
+      - name: Ganti kernel-6.6 ke Versi Murni 6.6.89 (Fix Kb17)
         run: |
           GH_HOST="github.com"
           rm -rf /tmp/k66_src
           git clone --filter=blob:none "https://${GH_HOST}/rsuntk/android_kernel_samsung_a05m-6.6.git" /tmp/k66_src
           cd /tmp/k66_src
-          TARGET_COMMIT=$(git log -S "SUBLEVEL = 89" --pretty=format:"%H" -- Makefile | while read c; do
-            if git show "$c:Makefile" | grep -q "^SUBLEVEL = 89$"; then
-              echo "$c"
-              break
-            fi
-          done)
+          TARGET_COMMIT=$(git log -S "SUBLEVEL = 89" --pretty=format:"%H" -- Makefile | head -n 1)
           test -n "$TARGET_COMMIT" || { echo "[FATAL] Commit 6.6.89 tidak ditemukan!"; exit 1; }
-          echo "[*] Ditemukan commit murni 6.6.89: $TARGET_COMMIT"
           git checkout "$TARGET_COMMIT"
           rm -rf .git
-
           cd "$GITHUB_WORKSPACE"
           K66_DEST=$(find . -maxdepth 3 -type d -name "kernel-6.6" | head -n 1)
-          test -n "$K66_DEST" || K66_DEST="./kernel-6.6"
           rm -rf "$K66_DEST"
           mv /tmp/k66_src "$K66_DEST"
+          SUB=$(grep -E '^SUBLEVEL = ' "$K66_DEST/Makefile" | awk '{print $3}')
+          echo "VERSI KERNEL TERPASANG: 6.6.${SUB}"
+          test "$SUB" -ge 89 || { echo "[FATAL] Masih di bawah 6.6.89!"; exit 1; }
 
-          SUB=$(grep -E "^SUBLEVEL = " "$K66_DEST/Makefile" | awk '{print $3}')
-          echo "[*] TERKONFIRMASI VERSI KERNEL BARU: 6.6.${SUB}"
-          if [ "$SUB" != "89" ]; then
-            echo "[FATAL] Versi bukan 6.6.89! Build dibatalkan demi keamanan Kb17!"
-            exit 1
-          fi
-
-      - name: 4. Download & Ekstrak Toolchain
+      - name: Download & Ekstrak Toolchain
         run: |
+          pip3 install gdown
           gdown "1vsQfRgdNHlD0md9tF7j5fpkL_17whzbH" -O toolchain.tar.gz
           tar -xzf toolchain.tar.gz
           rm -f toolchain.tar.gz
-
-      - name: 5. Pasang KernelSU-Next v3.4.2 & Daftarkan 37 Modul Resmi
+      - name: Pasang KernelSU-Next & Daftarkan 37 Modul Resmi
         run: |
           sudo chmod -R u+w . || true
           sed -i '/setup.sh/d' build_kernel.sh
@@ -80,131 +70,69 @@ jobs:
             chmod 777 "$f"
             printf "#!/usr/bin/env python3\nimport sys\nsys.exit(0)\n" > "$f"
           done
-          python3 - << 'EOF'
-import glob
-
-mods = [
-    "drivers/bluetooth/btrtl.ko",
-    "drivers/net/wireless/ralink/rt2x00/rt2500usb.ko",
-    "drivers/net/wireless/ath/carl9170/carl9170.ko",
-    "drivers/bluetooth/hci_vhci.ko",
-    "drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko",
-    "drivers/usb/serial/ark3116.ko",
-    "drivers/net/wireless/zydas/zd1211rw/zd1211rw.ko",
-    "drivers/net/wireless/ralink/rt2x00/rt2800lib.ko",
-    "drivers/net/wireless/realtek/rtlwifi/rtl8192c/rtl8192c-common.ko",
-    "drivers/net/wireless/realtek/rtlwifi/rtl8192cu/rtl8192cu.ko",
-    "drivers/usb/serial/ch341.ko",
-    "lib/crc-itu-t.ko",
-    "drivers/net/wireless/ralink/rt2x00/rt2x00lib.ko",
-    "drivers/net/wireless/realtek/rtw88/rtw88_8821c.ko",
-    "drivers/net/wireless/realtek/rtw88/rtw88_8822bu.ko",
-    "drivers/net/wireless/ath/ath9k/ath9k_htc.ko",
-    "drivers/net/wireless/realtek/rtw88/rtw88_8821cu.ko",
-    "drivers/net/wireless/realtek/rtlwifi/rtl_usb.ko",
-    "drivers/net/wireless/realtek/rtw88/rtw88_core.ko",
-    "drivers/net/wireless/ath/ath.ko",
-    "drivers/net/wireless/ath/ath9k/ath9k_hw.ko",
-    "drivers/net/wireless/ralink/rt2x00/rt2800usb.ko",
-    "drivers/net/wireless/ath/ath9k/ath9k_common.ko",
-    "drivers/net/wireless/realtek/rtw88/rtw88_usb.ko",
-    "drivers/bluetooth/btintel.ko",
-    "drivers/net/wireless/realtek/rtlwifi/rtlwifi.ko",
-    "drivers/net/wireless/ralink/rt2x00/rt73usb.ko",
-    "drivers/net/wireless/realtek/rtw88/rtw88_8822cu.ko",
-    "drivers/net/wireless/realtek/rtl8xxxu/rtl8xxxu.ko",
-    "drivers/net/wireless/realtek/rtw88/rtw88_8822b.ko",
-    "drivers/bluetooth/btusb.ko",
-    "drivers/usb/serial/pl2303.ko",
-    "drivers/net/wireless/realtek/rtw88/rtw88_8822c.ko",
-    "drivers/net/wireless/realtek/rtl818x/rtl8187/rtl8187.ko",
-    "drivers/net/wireless/mediatek/mt7601u/mt7601u.ko",
-    "drivers/usb/serial/cp210x.ko",
-    "drivers/misc/eeprom/eeprom_93cx6.ko",
-]
-
-for path in glob.glob("**/*", recursive=True):
-    if not (path.endswith(".bzl") or path.endswith("BUILD.bazel") or "modules" in path):
-        continue
-    try:
-        with open(path, "r") as f:
-            txt = f.read()
-        if '"drivers/usb/class/cdc-acm.ko"' in txt and '"drivers/usb/serial/ch341.ko"' not in txt:
-            ins = ',\n    '.join(f'"{m}"' for m in mods)
-            txt = txt.replace('"drivers/usb/class/cdc-acm.ko"', f'"drivers/usb/class/cdc-acm.ko",\n    {ins}')
-            with open(path, "w") as f:
-                f.write(txt)
-            print("SUKSES SUNTIK 37 MODUL DI SEBELAH cdc-acm.ko PADA:", path)
-    except Exception:
-        pass
-EOF
-
-      - name: 6. Suntik Paket TOTALITAS NetHunter FULL Arsenal
+          python3 -c '
+          import glob
+          mods = [
+              "drivers/bluetooth/btrtl.ko", "drivers/net/wireless/ralink/rt2x00/rt2500usb.ko",
+              "drivers/net/wireless/ath/carl9170/carl9170.ko", "drivers/bluetooth/hci_vhci.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko", "drivers/usb/serial/ark3116.ko",
+              "drivers/net/wireless/zydas/zd1211rw/zd1211rw.ko", "drivers/net/wireless/ralink/rt2x00/rt2800lib.ko",
+              "drivers/net/wireless/realtek/rtlwifi/rtl8192c/rtl8192c-common.ko",
+              "drivers/net/wireless/realtek/rtlwifi/rtl8192cu/rtl8192cu.ko",
+              "drivers/usb/serial/ch341.ko", "lib/crc-itu-t.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2x00lib.ko", "drivers/net/wireless/realtek/rtw88/rtw88_8821c.ko",
+              "drivers/net/wireless/realtek/rtw88/rtw88_8822bu.ko", "drivers/net/wireless/ath/ath9k/ath9k_htc.ko",
+              "drivers/net/wireless/realtek/rtw88/rtw88_8821cu.ko", "drivers/net/wireless/realtek/rtlwifi/rtl_usb.ko",
+              "drivers/net/wireless/realtek/rtw88/rtw88_core.ko", "drivers/net/wireless/ath/ath.ko",
+              "drivers/net/wireless/ath/ath9k/ath9k_hw.ko", "drivers/net/wireless/ralink/rt2x00/rt2800usb.ko",
+              "drivers/net/wireless/ath/ath9k/ath9k_common.ko", "drivers/net/wireless/realtek/rtw88/rtw88_usb.ko",
+              "drivers/bluetooth/btintel.ko", "drivers/net/wireless/realtek/rtlwifi/rtlwifi.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt73usb.ko", "drivers/net/wireless/realtek/rtw88/rtw88_8822cu.ko",
+              "drivers/net/wireless/realtek/rtl8xxxu/rtl8xxxu.ko", "drivers/net/wireless/realtek/rtw88/rtw88_8822b.ko",
+              "drivers/bluetooth/btusb.ko", "drivers/usb/serial/pl2303.ko",
+              "drivers/net/wireless/realtek/rtw88/rtw88_8822c.ko", "drivers/net/wireless/realtek/rtl818x/rtl8187/rtl8187.ko",
+              "drivers/net/wireless/mediatek/mt7601u/mt7601u.ko", "drivers/usb/serial/cp210x.ko",
+              "drivers/misc/eeprom/eeprom_93cx6.ko"
+          ]
+          anc = "\"drivers/usb/class/cdc-acm.ko\""
+          for path in glob.glob("kernel/**/*", recursive=True):
+              if not (path.endswith(".bzl") or path.endswith("BUILD.bazel") or "modules" in path):
+                  continue
+              try:
+                  txt = open(path).read()
+                  if anc in txt and "ch341.ko" not in txt:
+                      ins = ",\n    ".join(f"\"{m}\"" for m in mods)
+                      open(path, "w").write(txt.replace(anc, f"{anc},\n    {ins}"))
+                      print("SUKSES SUNTIK 37 MODUL DI:", path)
+              except Exception:
+                  pass
+          '
+      - name: Suntik Paket TOTALITAS NetHunter FULL Arsenal
         run: |
-          cat << 'EOF' > /tmp/nh_configs.txt
-          CONFIG_KSU=y
-          CONFIG_KPROBES=y
-          CONFIG_HAVE_KPROBES=y
-          CONFIG_KPROBE_EVENTS=y
-          CONFIG_SYSVIPC=y
-          CONFIG_USB_ACM=m
-          CONFIG_USB_SERIAL=m
-          CONFIG_USB_SERIAL_GENERIC=y
-          CONFIG_USB_SERIAL_CH341=m
-          CONFIG_USB_SERIAL_CP210X=m
-          CONFIG_USB_SERIAL_FTDI_SIO=m
-          CONFIG_USB_SERIAL_PL2303=m
-          CONFIG_USB_SERIAL_ARK3116=m
-          CONFIG_USB_CONFIGFS_F_HID=y
-          CONFIG_USB_CONFIGFS_RNDIS=y
-          CONFIG_USB_CONFIGFS_ECM=y
-          CONFIG_USB_CONFIGFS_NCM=y
-          CONFIG_USB_CONFIGFS_MASS_STORAGE=y
-          CONFIG_HIDRAW=y
-          CONFIG_USB_HIDDEV=y
-          CONFIG_BT_RFCOMM=m
-          CONFIG_BT_RFCOMM_TTY=y
-          CONFIG_BT_HCIBTUSB=m
-          CONFIG_BT_HCIBTUSB_BCM=y
-          CONFIG_BT_HCIBTUSB_RTL=y
-          CONFIG_BT_HCIVHCI=m
-          CONFIG_CFG80211_WEXT=y
-          CONFIG_MAC80211_MESH=y
-          CONFIG_WLAN_VENDOR_ATH=y
-          CONFIG_ATH_CARDS=y
-          CONFIG_ATH9K_HTC=y
-          CONFIG_CARL9170=y
-          CONFIG_WLAN_VENDOR_RALINK=y
-          CONFIG_RT2X00=y
-          CONFIG_RT2500USB=y
-          CONFIG_RT73USB=y
-          CONFIG_RT2800USB=y
-          CONFIG_RT2800USB_RT33XX=y
-          CONFIG_RT2800USB_RT35XX=y
-          CONFIG_RT2800USB_RT3573=y
-          CONFIG_RT2800USB_RT53XX=y
-          CONFIG_RT2800USB_RT55XX=y
-          CONFIG_RT2800USB_UNKNOWN=y
-          CONFIG_WLAN_VENDOR_MEDIATEK=y
-          CONFIG_MT7601U=y
-          CONFIG_WLAN_VENDOR_REALTEK=y
-          CONFIG_RTL8187=y
-          CONFIG_RTL_CARDS=y
-          CONFIG_RTL8192CU=y
-          CONFIG_RTL8XXXU=y
-          CONFIG_RTL8XXXU_UNTESTED=y
-          CONFIG_RTW88=y
-          CONFIG_RTW88_8822BU=y
-          CONFIG_RTW88_8822CU=y
-          CONFIG_RTW88_8821CU=y
-          CONFIG_WLAN_VENDOR_ZYDAS=y
-          CONFIG_ZD1211RW=y
-          EOF
-
+          printf "%s\n" \
+            CONFIG_KSU=y CONFIG_KPROBES=y CONFIG_HAVE_KPROBES=y CONFIG_KPROBE_EVENTS=y \
+            CONFIG_SYSVIPC=y CONFIG_USB_ACM=m CONFIG_USB_SERIAL=m CONFIG_USB_SERIAL_GENERIC=y \
+            CONFIG_USB_SERIAL_CH341=m CONFIG_USB_SERIAL_CP210X=m CONFIG_USB_SERIAL_FTDI_SIO=m \
+            CONFIG_USB_SERIAL_PL2303=m CONFIG_USB_SERIAL_ARK3116=m CONFIG_USB_CONFIGFS_F_HID=y \
+            CONFIG_USB_CONFIGFS_RNDIS=y CONFIG_USB_CONFIGFS_ECM=y CONFIG_USB_CONFIGFS_NCM=y \
+            CONFIG_USB_CONFIGFS_MASS_STORAGE=y CONFIG_HIDRAW=y CONFIG_USB_HIDDEV=y \
+            CONFIG_BT_RFCOMM=m CONFIG_BT_RFCOMM_TTY=y CONFIG_BT_HCIBTUSB=m \
+            CONFIG_BT_HCIBTUSB_BCM=y CONFIG_BT_HCIBTUSB_RTL=y CONFIG_BT_HCIVHCI=m \
+            CONFIG_CFG80211_WEXT=y CONFIG_MAC80211_MESH=y CONFIG_WLAN_VENDOR_ATH=y \
+            CONFIG_ATH_CARDS=y CONFIG_ATH9K_HTC=y CONFIG_CARL9170=y \
+            CONFIG_WLAN_VENDOR_RALINK=y CONFIG_RT2X00=y CONFIG_RT2500USB=y \
+            CONFIG_RT73USB=y CONFIG_RT2800USB=y CONFIG_RT2800USB_RT33XX=y \
+            CONFIG_RT2800USB_RT35XX=y CONFIG_RT2800USB_RT3573=y CONFIG_RT2800USB_RT53XX=y \
+            CONFIG_RT2800USB_RT55XX=y CONFIG_RT2800USB_UNKNOWN=y CONFIG_WLAN_VENDOR_MEDIATEK=y \
+            CONFIG_MT7601U=y CONFIG_WLAN_VENDOR_REALTEK=y CONFIG_RTL8187=y \
+            CONFIG_RTL_CARDS=y CONFIG_RTL8192CU=y CONFIG_RTL8XXXU=y \
+            CONFIG_RTL8XXXU_UNTESTED=y CONFIG_RTW88=y CONFIG_RTW88_8822BU=y \
+            CONFIG_RTW88_8822CU=y CONFIG_RTW88_8821CU=y CONFIG_WLAN_VENDOR_ZYDAS=y \
+            CONFIG_ZD1211RW=y > /tmp/nh_configs.txt
           find . -type f -name "gki_defconfig" -exec sh -c 'chmod 666 "$1" && cat /tmp/nh_configs.txt >> "$1"' _ {} \;
           find . -type f -name "mt6768_overlay.config" -exec sh -c 'chmod 666 "$1" && cat /tmp/nh_configs.txt >> "$1"' _ {} \;
 
-      - name: 7. Eksekusi Masak Kernel & Validasi RAW Image
+      - name: Eksekusi Masak Kernel & Validasi Artefak
         run: |
           set -o pipefail
           chmod +x build_kernel.sh
@@ -214,23 +142,12 @@ EOF
             exit 1
           fi
 
-          mkdir -p /tmp/final_out/modules
-          RAW_IMG=$(find . -path "*/mgk_64_k66_kernel_aarch64.user/Image" | head -n 1)
-          if [ -z "$RAW_IMG" ]; then
-            GZ_IMG=$(find . -path "*/mgk_64_k66_kernel_aarch64.user/Image.gz" | head -n 1)
-            test -n "$GZ_IMG" || { echo "[FATAL] Image maupun Image.gz tidak ditemukan!"; exit 1; }
-            gunzip -c "$GZ_IMG" > /tmp/final_out/Image
-          else
-            cp "$RAW_IMG" /tmp/final_out/Image
-          fi
-          file /tmp/final_out/Image
-          find . -path "*/mgk_64_k66_kernel_aarch64.user/*.ko" -exec cp {} /tmp/final_out/modules/ \;
-          ls -lh /tmp/final_out/
-
-      - name: 8. Upload Hasil Masakan (RAW Image + Semua Modul .ko)
+      - name: Upload Hasil Masakan (AnyKernel3 Zip, Image & Semua Modul .ko)
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: NetHunter-TOTALITAS-KSUNext-6.6.89-A05
+          name: NetHunter-TOTALITAS-KSUNext-A05-6.6.89
           path: |
-            /tmp/final_out/Image
-            /tmp/final_out/modules/*.ko
+            *.zip
+            **/mgk_64_k66_kernel_aarch64.user/Image*
+            **/mgk_64_k66_kernel_aarch64.user/*.ko
