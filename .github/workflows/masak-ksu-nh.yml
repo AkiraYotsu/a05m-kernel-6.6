@@ -110,7 +110,12 @@ jobs:
               "drivers/net/wireless/realtek/rtw88/rtw88_8822c.ko", "drivers/net/wireless/realtek/rtl818x/rtl8187/rtl8187.ko",
               "drivers/net/wireless/mediatek/mt7601u/mt7601u.ko", "drivers/usb/serial/cp210x.ko",
               "drivers/misc/eeprom/eeprom_93cx6.ko"
+              "drivers/usb/serial/cp210x.ko",
+              "drivers/misc/eeprom/eeprom_93cx6.ko",
+              "drivers/virtio/virtio_pci_legacy_dev.ko",
+              "net/tls/tls.ko"
           ]
+
           anc = "\"drivers/usb/class/cdc-acm.ko\""
           for path in glob.glob("kernel/**/*", recursive=True):
               if not (path.endswith(".bzl") or path.endswith("BUILD.bazel") or "modules" in path):
