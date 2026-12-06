@@ -26,20 +26,41 @@ jobs:
       - name: Ganti kernel-6.6 ke Versi Murni 6.6.89 (Fix Kb17)
         run: |
           GH_HOST="github.com"
-          rm -rf /tmp/k66_src
+          rm -rf /tmp/k66_src /tmp/k66_bak
+          mkdir -p /tmp/k66_bak
+
+          # 1. Amankan file build.config.* & .bzl asli Samsung/MTK dari kernel/kernel-6.6 lama
+          cp -a kernel/kernel-6.6/build.config* /tmp/k66_bak/ 2>/dev/null || true
+
+          # 2. Clone repo komunitas & kunci tepat di commit 6.6.89 murni (bukan 6.6.90!)
           git clone --filter=blob:none "https://${GH_HOST}/rsuntk/android_kernel_samsung_a05m-6.6.git" /tmp/k66_src
           cd /tmp/k66_src
-          TARGET_COMMIT=$(git log -S "SUBLEVEL = 89" --pretty=format:"%H" -- Makefile | head -n 1)
+          TARGET_COMMIT=$(git log --grep="6.6.89" --pretty=format:"%H" | head -n 1)
+          if [ -z "$TARGET_COMMIT" ]; then
+            TARGET_COMMIT=$(git rev-list HEAD -- Makefile | while read c; do
+              if git show "$c:Makefile" | grep -q "^SUBLEVEL = 89$"; then
+                echo "$c"
+                break
+              fi
+            done)
+          fi
           test -n "$TARGET_COMMIT" || { echo "[FATAL] Commit 6.6.89 tidak ditemukan!"; exit 1; }
           git checkout "$TARGET_COMMIT"
           rm -rf .git
+
+          # 3. Timpa tepat ke ./kernel/kernel-6.6 (yang dipakai ROOT_DIR build_kernel.sh!)
           cd "$GITHUB_WORKSPACE"
-          K66_DEST=$(find . -maxdepth 3 -type d -name "kernel-6.6" | head -n 1)
-          rm -rf "$K66_DEST"
-          mv /tmp/k66_src "$K66_DEST"
-          SUB=$(grep -E '^SUBLEVEL = ' "$K66_DEST/Makefile" | awk '{print $3}')
-          echo "VERSI KERNEL TERPASANG: 6.6.${SUB}"
-          test "$SUB" -ge 89 || { echo "[FATAL] Masih di bawah 6.6.89!"; exit 1; }
+          rm -rf kernel/kernel-6.6 ./kernel-6.6
+          mv /tmp/k66_src kernel/kernel-6.6
+
+          # 4. Kembalikan file build.config.common dkk jika belum ada di repo baru
+          cp -an /tmp/k66_bak/* kernel/kernel-6.6/ 2>/dev/null || true
+          test -f kernel/kernel-6.6/build.config.common || { echo "[FATAL] build.config.common masih hilang!"; exit 1; }
+
+          # 5. Validasi keras wajib persis 6.6.89!
+          SUB=$(grep -E '^SUBLEVEL = ' kernel/kernel-6.6/Makefile | awk '{print $3}')
+          echo "VERSI KERNEL AKTIF DI kernel/kernel-6.6: 6.6.${SUB}"
+          test "$SUB" = "89" || { echo "[FATAL] Versi 6.6.${SUB} meleset dari 6.6.89!"; exit 1; }
 
       - name: Download & Ekstrak Toolchain
         run: |
