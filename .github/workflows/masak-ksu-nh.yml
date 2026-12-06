@@ -30,15 +30,13 @@ jobs:
           tar -xzf toolchain.tar.gz
           rm -f toolchain.tar.gz
 
-      - name: Pasang KernelSU-Next & Daftarkan 37 Modul Resmi ke BUILD.bazel
+      - name: Pasang KernelSU-Next & Daftarkan 37 Modul Resmi
         run: |
           sudo chmod -R u+w . || true
 
-          # 1. Hapus panggilan curl 404 bawaan di dalam build_kernel.sh
           sed -i '/setup.sh/d' build_kernel.sh
           sed -i '/KernelSU/d' build_kernel.sh
 
-          # 2. Clone KernelSU-Next
           GH_HOST="github.com"
           KSU_REPO="KernelSU-Next/KernelSU-Next.git"
           KDIR=$(dirname $(find . -path "*/kernel-6.6/drivers/Kconfig" | head -n 1))
@@ -56,61 +54,68 @@ jobs:
           sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
           cd "$WORKSPACE_ROOT"
 
-          # 3. Lumpuhkan check_defconfig.py saja (AMAN, tidak menyentuh .bzl!)
           for f in $(find . -type f -name "check_defconfig.py"); do
             chmod 777 "$f"
             printf "#!/usr/bin/env python3\nimport sys\nsys.exit(0)\n" > "$f"
           done
 
-          # 4. Daftarkan seluruh 37 modul dari log Bazel ke BUILD.bazel
           python3 - << 'EOF'
-          build_file = "kernel/kernel_device_modules-6.6/BUILD.bazel"
-          with open(build_file, "r") as f:
-              content = f.read()
+          import glob
 
-          new_modules = '''
-                  "drivers/net/wireless/realtek/rtw88/rtw88_8821cu.ko",
-                  "drivers/misc/eeprom/eeprom_93cx6.ko",
-                  "drivers/bluetooth/btrtl.ko",
-                  "drivers/net/wireless/realtek/rtlwifi/rtl8192c/rtl8192c-common.ko",
-                  "drivers/net/wireless/realtek/rtw88/rtw88_8822bu.ko",
-                  "drivers/net/wireless/ath/ath.ko",
-                  "drivers/net/wireless/realtek/rtw88/rtw88_core.ko",
-                  "drivers/net/wireless/ralink/rt2x00/rt2800usb.ko",
-                  "drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko",
-                  "drivers/net/wireless/ath/ath9k/ath9k_hw.ko",
-                  "drivers/net/wireless/realtek/rtl818x/rtl8187/rtl8187.ko",
-                  "drivers/net/wireless/zydas/zd1211rw/zd1211rw.ko",
-                  "drivers/net/wireless/mediatek/mt7601u/mt7601u.ko",
-                  "drivers/net/wireless/realtek/rtw88/rtw88_8822cu.ko",
-                  "lib/crc-itu-t.ko",
-                  "drivers/net/wireless/realtek/rtw88/rtw88_8822c.ko",
-                  "drivers/net/wireless/realtek/rtw88/rtw88_8821c.ko",
-                  "drivers/usb/serial/ark3116.ko",
-                  "drivers/net/wireless/ralink/rt2x00/rt2x00lib.ko",
-                  "drivers/usb/serial/pl2303.ko",
-                  "drivers/net/wireless/realtek/rtw88/rtw88_8822b.ko",
-                  "drivers/net/wireless/ralink/rt2x00/rt2800lib.ko",
-                  "drivers/bluetooth/btintel.ko",
-                  "drivers/net/wireless/ath/ath9k/ath9k_htc.ko",
-                  "drivers/net/wireless/realtek/rtlwifi/rtl8192cu/rtl8192cu.ko",
-                  "drivers/net/wireless/ralink/rt2x00/rt2500usb.ko",
-                  "drivers/usb/serial/ch341.ko",
-                  "drivers/net/wireless/ralink/rt2x00/rt73usb.ko",
-                  "drivers/net/wireless/ath/ath9k/ath9k_common.ko",
-                  "drivers/net/wireless/realtek/rtl8xxxu/rtl8xxxu.ko",
-                  "drivers/net/wireless/ath/carl9170/carl9170.ko",
-                  "drivers/usb/serial/cp210x.ko",
-                  "drivers/net/wireless/realtek/rtlwifi/rtlwifi.ko",
-                  "drivers/bluetooth/btusb.ko",
-                  "drivers/net/wireless/realtek/rtlwifi/rtl_usb.ko",
-                  "drivers/net/wireless/realtek/rtw88/rtw88_usb.ko",
-                  "drivers/bluetooth/hci_vhci.ko",
-          '''
-          updated = content.replace("module_outs = [", "module_outs = [" + new_modules, 1)
-          with open(build_file, "w") as f:
-              f.write(updated)
-          print("Sukses mendaftarkan 37 modul resmi ke", build_file)
+          mods = [
+              "drivers/bluetooth/btrtl.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2500usb.ko",
+              "drivers/net/wireless/ath/carl9170/carl9170.ko",
+              "drivers/bluetooth/hci_vhci.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko",
+              "drivers/usb/serial/ark3116.ko",
+              "drivers/net/wireless/zydas/zd1211rw/zd1211rw.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2800lib.ko",
+              "drivers/net/wireless/realtek/rtlwifi/rtl8192c/rtl8192c-common.ko",
+              "drivers/net/wireless/realtek/rtlwifi/rtl8192cu/rtl8192cu.ko",
+              "drivers/usb/serial/ch341.ko",
+              "lib/crc-itu-t.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2x00lib.ko",
+              "drivers/net/wireless/realtek/rtw88/rtw88_8821c.ko",
+              "drivers/net/wireless/realtek/rtw88/rtw88_8822bu.ko",
+              "drivers/net/wireless/ath/ath9k/ath9k_htc.ko",
+              "drivers/net/wireless/realtek/rtw88/rtw88_8821cu.ko",
+              "drivers/net/wireless/realtek/rtlwifi/rtl_usb.ko",
+              "drivers/net/wireless/realtek/rtw88/rtw88_core.ko",
+              "drivers/net/wireless/ath/ath.ko",
+              "drivers/net/wireless/ath/ath9k/ath9k_hw.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2800usb.ko",
+              "drivers/net/wireless/ath/ath9k/ath9k_common.ko",
+              "drivers/net/wireless/realtek/rtw88/rtw88_usb.ko",
+              "drivers/bluetooth/btintel.ko",
+              "drivers/net/wireless/realtek/rtlwifi/rtlwifi.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt73usb.ko",
+              "drivers/net/wireless/realtek/rtw88/rtw88_8822cu.ko",
+              "drivers/net/wireless/realtek/rtl8xxxu/rtl8xxxu.ko",
+              "drivers/net/wireless/realtek/rtw88/rtw88_8822b.ko",
+              "drivers/bluetooth/btusb.ko",
+              "drivers/usb/serial/pl2303.ko",
+              "drivers/net/wireless/realtek/rtw88/rtw88_8822c.ko",
+              "drivers/net/wireless/realtek/rtl818x/rtl8187/rtl8187.ko",
+              "drivers/net/wireless/mediatek/mt7601u/mt7601u.ko",
+              "drivers/usb/serial/cp210x.ko",
+              "drivers/misc/eeprom/eeprom_93cx6.ko",
+          ]
+
+          for path in glob.glob("kernel/**/*", recursive=True):
+              if not (path.endswith(".bzl") or path.endswith("BUILD.bazel") or "modules" in path):
+                  continue
+              try:
+                  with open(path, "r") as f:
+                      txt = f.read()
+                  if '"drivers/usb/class/cdc-acm.ko"' in txt:
+                      ins = ',\n    '.join(f'"{m}"' for m in mods)
+                      txt = txt.replace('"drivers/usb/class/cdc-acm.ko"', f'"drivers/usb/class/cdc-acm.ko",\n    {ins}')
+                      with open(path, "w") as f:
+                          f.write(txt)
+                      print("SUKSES SUNTIK 37 MODUL DI SEBELAH cdc-acm.ko PADA:", path)
+              except Exception:
+                  pass
           EOF
 
       - name: Suntik Paket TOTALITAS NetHunter FULL Arsenal
@@ -175,12 +180,10 @@ jobs:
           CONFIG_ZD1211RW=y
           EOF
 
-          for target in $(find . -type f \( -name "gki_defconfig" -o -name "mt6768_overlay.config" \)); do
-            chmod 666 "$target"
-            cat /tmp/nh_configs.txt >> "$target"
-          done
+          find . -type f -name "gki_defconfig" -exec sh -c 'chmod 666 "$1" && cat /tmp/nh_configs.txt >> "$1"' _ {} \;
+          find . -type f -name "mt6768_overlay.config" -exec sh -c 'chmod 666 "$1" && cat /tmp/nh_configs.txt >> "$1"' _ {} \;
 
-      - name: Eksekusi Masak Kernel (Anti Hijau Palsu)
+      - name: Eksekusi Masak Kernel & Validasi Artefak
         run: |
           set -o pipefail
           chmod +x build_kernel.sh
