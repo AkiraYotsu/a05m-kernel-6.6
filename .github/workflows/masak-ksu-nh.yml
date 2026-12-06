@@ -62,7 +62,7 @@ jobs:
           gdown "1vsQfRgdNHlD0md9tF7j5fpkL_17whzbH" -O toolchain.tar.gz
           tar -xzf toolchain.tar.gz
           rm -f toolchain.tar.gz
-      - name: 5. Pasang KernelSU-Next v3.4.2 & Daftarkan 37 Modul Resmi
+      - name: 5. Pasang KernelSU-Next v3.4.2 & Daftarkan 39 Modul Resmi
         run: |
           sudo chmod -R u+w . || true
           sed -i '/setup.sh/d' build_kernel.sh
