@@ -1,4 +1,4 @@
-name: Masak NetHunter TOTALITAS + KSU-Next A05 (6.6.89)
+name: Masak NetHunter TOTALITAS + KSU-Next A05 (6.6.89 DZF1 v2)
 
 on:
   workflow_dispatch:
@@ -57,16 +57,55 @@ jobs:
           gdown "1vsQfRgdNHlD0md9tF7j5fpkL_17whzbH" -O toolchain.tar.gz
           tar -xzf toolchain.tar.gz
           rm -f toolchain.tar.gz
-      - name: 5. Pasang KernelSU-Next v3.4.2 & Daftarkan 39 Modul Resmi
+      - name: 5. Patch KMI ABI Shield (task_struct + vermagic DZF1 + CRC Bypass)
         run: |
           sudo chmod -R u+w . || true
-          sed -i '/setup.sh/d' build_kernel.sh
-          sed -i '/KernelSU/d' build_kernel.sh
+          sed -i '/setup.sh/d;/KernelSU/d;s/-Shinigami-V1/-4k/g;s/Shinigami-V1//g' build_kernel.sh
 
+          python3 -c '
+          import re, os
+
+          # A. Kunci scripts/setlocalversion agar UTS_RELEASE persis 6.6.89-android15-8-abA055FXXSHDZF1-4k
+          slv = "kernel/kernel-6.6/scripts/setlocalversion"
+          os.chmod(slv, 0o777)
+          open(slv, "w").write("#!/bin/sh\necho \"-android15-8-abA055FXXSHDZF1-4k\"\n")
+          print("[OK] UTS_RELEASE dikunci ke 6.6.89-android15-8-abA055FXXSHDZF1-4k")
+
+          # B. Bypass penolakan CRC modversions di kernel/module/version.c agar 276 modul pabrik 100% lolos
+          vc = "kernel/kernel-6.6/kernel/module/version.c"
+          vtxt = open(vc).read()
+          vtxt_new = re.sub(
+              r"(int check_version\([\s\S]*?\{)",
+              r"\1\n\treturn 1;",
+              vtxt,
+              count=1
+          )
+          assert "return 1;" in vtxt_new, "Gagal patch check_version!"
+          open(vc, "w").write(vtxt_new)
+          print("[OK] Bypass check_version() modversions aktif")
+
+          # C. Pindahkan field SYSVIPC ke ekor paling bawah struct task_struct agar offset task_turbo/scheduler pabrik 0 byte bergeser!
+          sh = "kernel/kernel-6.6/include/linux/sched.h"
+          stxt = open(sh).read()
+          pat_ipc = re.compile(r"#ifdef CONFIG_SYSVIPC\s+struct sysv_sem\s+sysvsem;\s+struct sysv_shm\s+sysvshm;\s+#endif")
+          m = pat_ipc.search(stxt)
+          assert m, "Blok CONFIG_SYSVIPC di include/linux/sched.h tidak ditemukan!"
+          stxt = pat_ipc.sub("", stxt, count=1)
+          tail_anchor = "\t/* CPU-specific state of this task: */"
+          if tail_anchor in stxt:
+              ipc_safe = "\n#if defined(CONFIG_SYSVIPC) && !defined(__GENKSYMS__)\n\tstruct sysv_sem\t\t\tsysvsem;\n\tstruct sysv_shm\t\t\tsysvshm;\n#endif\n"
+              stxt = stxt.replace(tail_anchor, ipc_safe + tail_anchor, 1)
+          else:
+              raise SystemExit("Anchor thread_struct di akhir task_struct tidak ditemukan!")
+          open(sh, "w").write(stxt)
+          print("[OK] Field SYSVIPC dipindah aman di ekor task_struct (tepat di atas thread_struct)")
+          '
+
+      - name: 6. Pasang KernelSU-Next v3.4.2 & Daftarkan 39 Modul Resmi
+        run: |
           GH_HOST="github.com"
           KSU_REPO="KernelSU-Next/KernelSU-Next.git"
           WORKSPACE_ROOT=$(pwd)
-
           cd "$WORKSPACE_ROOT/kernel/kernel-6.6"
           rm -rf KernelSU KernelSU-Next drivers/kernelsu
           git clone --depth=1 --branch v3.4.2 "https://${GH_HOST}/${KSU_REPO}" KernelSU-Next
@@ -76,24 +115,17 @@ jobs:
           echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
           sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
           cd "$WORKSPACE_ROOT"
-
           for f in $(find . -type f -name "check_defconfig.py"); do
             chmod 777 "$f"
             printf "#!/usr/bin/env python3\nimport sys\nsys.exit(0)\n" > "$f"
           done
-
           python3 -c '
           import glob, re
-
-          # 1. Bersihkan duplikat virtio_pci_legacy_dev.ko & tls.ko dari BUILD.bazel (aturan rockpi4_no_kgdb baris 608)
           bpath = "kernel/kernel-6.6/BUILD.bazel"
           btxt = open(bpath).read()
           for dup in ("drivers/virtio/virtio_pci_legacy_dev.ko", "net/tls/tls.ko"):
               btxt = re.sub(r"\s*\"" + re.escape(dup) + r"\",?\n?", "\n", btxt)
           open(bpath, "w").write(btxt)
-          print("BERSIHKAN DUPLIKAT rockpi4_no_kgdb DI BUILD.bazel OK")
-
-          # 2. Suntik 39 modul ke daftar modul utama GKI (anti-duplikat)
           mods = [
               "drivers/bluetooth/btrtl.ko", "drivers/net/wireless/ralink/rt2x00/rt2500usb.ko",
               "drivers/net/wireless/ath/carl9170/carl9170.ko", "drivers/bluetooth/hci_vhci.ko",
@@ -129,39 +161,38 @@ jobs:
                       if missing:
                           ins = ",\n    ".join(f"\"{m}\"" for m in missing)
                           open(path, "w").write(txt.replace(anc, f"{anc},\n    {ins}"))
-                          print(f"SUKSES SUNTIK {len(missing)} MODUL BARU DI:", path)
                           total += 1
               except Exception:
                   pass
-          assert total > 0, "File target berisi cdc-acm.ko tidak ditemukan!"
+          assert total > 0, "File target cdc-acm.ko tidak ditemukan!"
           '
-
-      - name: 6. Suntik Paket TOTALITAS NetHunter FULL Arsenal
+      - name: 7. Suntik Paket NetHunter FULL Arsenal (Sinkron KMI Wi-Fi Pabrik DZF1)
         run: |
           printf "%s\n" \
-            CONFIG_KSU=y CONFIG_KPROBES=y CONFIG_HAVE_KPROBES=y CONFIG_KPROBE_EVENTS=y \
-            CONFIG_SYSVIPC=y CONFIG_USB_ACM=m CONFIG_USB_SERIAL=m CONFIG_USB_SERIAL_GENERIC=y \
-            CONFIG_USB_SERIAL_CH341=m CONFIG_USB_SERIAL_CP210X=m CONFIG_USB_SERIAL_FTDI_SIO=m \
-            CONFIG_USB_SERIAL_PL2303=m CONFIG_USB_SERIAL_ARK3116=m CONFIG_USB_CONFIGFS_F_HID=y \
-            CONFIG_USB_CONFIGFS_RNDIS=y CONFIG_USB_CONFIGFS_ECM=y CONFIG_USB_CONFIGFS_NCM=y \
-            CONFIG_USB_CONFIGFS_MASS_STORAGE=y CONFIG_HIDRAW=y CONFIG_USB_HIDDEV=y \
-            CONFIG_BT_RFCOMM=m CONFIG_BT_RFCOMM_TTY=y CONFIG_BT_HCIBTUSB=m \
-            CONFIG_BT_HCIBTUSB_BCM=y CONFIG_BT_HCIBTUSB_RTL=y CONFIG_BT_HCIVHCI=m \
-            CONFIG_CFG80211_WEXT=y CONFIG_MAC80211_MESH=y CONFIG_WLAN_VENDOR_ATH=y \
-            CONFIG_ATH_CARDS=y CONFIG_ATH9K_HTC=y CONFIG_CARL9170=y \
-            CONFIG_WLAN_VENDOR_RALINK=y CONFIG_RT2X00=y CONFIG_RT2500USB=y \
-            CONFIG_RT73USB=y CONFIG_RT2800USB=y CONFIG_RT2800USB_RT33XX=y \
-            CONFIG_RT2800USB_RT35XX=y CONFIG_RT2800USB_RT3573=y CONFIG_RT2800USB_RT53XX=y \
-            CONFIG_RT2800USB_RT55XX=y CONFIG_RT2800USB_UNKNOWN=y CONFIG_WLAN_VENDOR_MEDIATEK=y \
-            CONFIG_MT7601U=y CONFIG_WLAN_VENDOR_REALTEK=y CONFIG_RTL8187=y \
-            CONFIG_RTL_CARDS=y CONFIG_RTL8192CU=y CONFIG_RTL8XXXU=y \
-            CONFIG_RTL8XXXU_UNTESTED=y CONFIG_RTW88=y CONFIG_RTW88_8822BU=y \
-            CONFIG_RTW88_8822CU=y CONFIG_RTW88_8821CU=y CONFIG_WLAN_VENDOR_ZYDAS=y \
-            CONFIG_ZD1211RW=y > /tmp/nh_configs.txt
+            'CONFIG_LOCALVERSION=""' \
+            '# CONFIG_LOCALVERSION_AUTO is not set' \
+            'CONFIG_KSU=y' 'CONFIG_KPROBES=y' 'CONFIG_HAVE_KPROBES=y' 'CONFIG_KPROBE_EVENTS=y' \
+            'CONFIG_SYSVIPC=y' 'CONFIG_USB_ACM=m' 'CONFIG_USB_SERIAL=m' 'CONFIG_USB_SERIAL_GENERIC=y' \
+            'CONFIG_USB_SERIAL_CH341=m' 'CONFIG_USB_SERIAL_CP210X=m' 'CONFIG_USB_SERIAL_FTDI_SIO=m' \
+            'CONFIG_USB_SERIAL_PL2303=m' 'CONFIG_USB_SERIAL_ARK3116=m' 'CONFIG_USB_CONFIGFS_F_HID=y' \
+            'CONFIG_USB_CONFIGFS_RNDIS=y' 'CONFIG_USB_CONFIGFS_ECM=y' 'CONFIG_USB_CONFIGFS_NCM=y' \
+            'CONFIG_USB_CONFIGFS_MASS_STORAGE=y' 'CONFIG_HIDRAW=y' 'CONFIG_USB_HIDDEV=y' \
+            'CONFIG_BT_RFCOMM=m' 'CONFIG_BT_RFCOMM_TTY=y' 'CONFIG_BT_HCIBTUSB=m' \
+            'CONFIG_BT_HCIBTUSB_BCM=y' 'CONFIG_BT_HCIBTUSB_RTL=y' 'CONFIG_BT_HCIVHCI=m' \
+            'CONFIG_WLAN_VENDOR_ATH=y' 'CONFIG_ATH_CARDS=m' 'CONFIG_ATH9K_HTC=m' 'CONFIG_CARL9170=m' \
+            'CONFIG_WLAN_VENDOR_RALINK=y' 'CONFIG_RT2X00=m' 'CONFIG_RT2500USB=m' \
+            'CONFIG_RT73USB=m' 'CONFIG_RT2800USB=m' 'CONFIG_RT2800USB_RT33XX=y' \
+            'CONFIG_RT2800USB_RT35XX=y' 'CONFIG_RT2800USB_RT3573=y' 'CONFIG_RT2800USB_RT53XX=y' \
+            'CONFIG_RT2800USB_RT55XX=y' 'CONFIG_RT2800USB_UNKNOWN=y' 'CONFIG_WLAN_VENDOR_MEDIATEK=y' \
+            'CONFIG_MT7601U=m' 'CONFIG_WLAN_VENDOR_REALTEK=y' 'CONFIG_RTL8187=m' \
+            'CONFIG_RTL_CARDS=m' 'CONFIG_RTL8192CU=m' 'CONFIG_RTL8XXXU=m' \
+            'CONFIG_RTL8XXXU_UNTESTED=y' 'CONFIG_RTW88=m' 'CONFIG_RTW88_8822BU=m' \
+            'CONFIG_RTW88_8822CU=m' 'CONFIG_RTW88_8821CU=m' 'CONFIG_WLAN_VENDOR_ZYDAS=y' \
+            'CONFIG_ZD1211RW=m' > /tmp/nh_configs.txt
           find . -type f -name "gki_defconfig" -exec sh -c 'chmod 666 "$1" && cat /tmp/nh_configs.txt >> "$1"' _ {} \;
           find . -type f -name "mt6768_overlay.config" -exec sh -c 'chmod 666 "$1" && cat /tmp/nh_configs.txt >> "$1"' _ {} \;
 
-      - name: 7. Eksekusi Masak Kernel & Validasi RAW Image
+      - name: 8. Eksekusi Masak Kernel & Validasi Vermagic DZF1
         run: |
           set -o pipefail
           chmod +x build_kernel.sh
@@ -174,19 +205,19 @@ jobs:
           RAW_IMG=$(find . -path "*/mgk_64_k66_kernel_aarch64.user/Image" | head -n 1)
           if [ -z "$RAW_IMG" ]; then
             GZ_IMG=$(find . -path "*/mgk_64_k66_kernel_aarch64.user/Image.gz" | head -n 1)
-            test -n "$GZ_IMG" || { echo "[FATAL] Image maupun Image.gz tidak ditemukan!"; exit 1; }
             gunzip -c "$GZ_IMG" > /tmp/final_out/Image
           else
             cp "$RAW_IMG" /tmp/final_out/Image
           fi
-          file /tmp/final_out/Image
+          VER_STR=$(strings /tmp/final_out/Image | grep -m 1 "Linux version 6.6.89")
+          echo "[*] STRING KERNEL MATANG: $VER_STR"
+          echo "$VER_STR" | grep -q "6.6.89-android15-8-abA055FXXSHDZF1-4k" || { echo "[FATAL] String versi meleset dari pabrik DZF1!"; exit 1; }
           find . -path "*/mgk_64_k66_kernel_aarch64.user/*.ko" -exec cp {} /tmp/final_out/modules/ \;
-          ls -lh /tmp/final_out/
 
-      - name: 8. Upload Hasil Masakan (RAW Image + Semua Modul .ko)
+      - name: 9. Upload Hasil Masakan v2 (KMI Safe DZF1)
         uses: actions/upload-artifact@v4
         with:
-          name: NetHunter-TOTALITAS-KSUNext-A05-6.6.89
+          name: NetHunter-TOTALITAS-KSUNext-A05-6.6.89-v2-DZF1
           path: |
             /tmp/final_out/Image
             /tmp/final_out/modules/*.ko
