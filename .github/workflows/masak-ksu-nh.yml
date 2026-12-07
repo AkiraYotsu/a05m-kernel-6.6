@@ -1,4 +1,4 @@
-name: Masak NetHunter TOTALITAS + KSU-Next A05 (6.6.89 DZF1 v2)
+name: Masak NetHunter TOTALITAS + KSU-Next A05 (6.6.89 v3 Final)
 
 on:
   workflow_dispatch:
@@ -57,57 +57,42 @@ jobs:
           gdown "1vsQfRgdNHlD0md9tF7j5fpkL_17whzbH" -O toolchain.tar.gz
           tar -xzf toolchain.tar.gz
           rm -f toolchain.tar.gz
-      - name: 5. Patch KMI ABI Shield (task_struct + vermagic Resmi DZF1 + CRC Bypass)
+      - name: 5. Patch KMI ABI Shield (Universal Vermagic + CRC Bypass + Ekor task_struct)
         run: |
           sudo chmod -R u+w . || true
-          sed -i '/setup.sh/d;/KernelSU/d;s/-Shinigami-V1/-4k/g;s/Shinigami-V1/-4k/g' build_kernel.sh
+          sed -i '/setup.sh/d' build_kernel.sh
+          sed -i '/KernelSU/d' build_kernel.sh
 
           python3 -c '
-          import re, glob, os
+          import re
 
-          # A. Biarkan setlocalversion asli Kleaf bekerja, tapi paksa scmversion = -abA055FXXSHDZF1 (tanpa -dirty / -gXXXX)
-          slv = "kernel/kernel-6.6/scripts/setlocalversion"
-          st = open(slv).read()
-          # Matikan tambahan -dirty di setlocalversion asli
-          st = st.replace("printf \"%s\" -dirty", "true")
-          open(slv, "w").write(st)
-
-          # Kunci file .scmversion resmi di root kernel-6.6 & kernel_device_modules-6.6 (cara resmi Kleaf!)
-          open("kernel/kernel-6.6/.scmversion", "w").write("-abA055FXXSHDZF1\n")
-          open("kernel/kernel_device_modules-6.6/.scmversion", "w").write("-abA055FXXSHDZF1\n")
-          print("[OK] .scmversion resmi Kleaf dikunci ke -abA055FXXSHDZF1")
-
-          # Pastikan get_kmi_string.py tetap aman walau dipanggil tanpa argumen
-          for gks in glob.glob("**/get_kmi_string.py", recursive=True):
-              os.chmod(gks, 0o777)
-              gtxt = open(gks).read()
-              if "len(sys.argv) < 2" not in gtxt:
-                  patch_hdr = "import sys\nif len(sys.argv) < 2 or not sys.argv[-1].strip():\n    print(\"6.6-android15-8\")\n    sys.exit(0)\n"
-                  gtxt = gtxt.replace("import sys", patch_hdr, 1) if "import sys" in gtxt else patch_hdr + gtxt
-                  open(gks, "w").write(gtxt)
-                  print("[OK] Guard get_kmi_string.py dipasang di:", gks)
-
-          # B. Pastikan UTS_RELEASE di Makefile / compile header bersih persis 6.6.89-android15-8-abA055FXXSHDZF1-4k
-          mk = "kernel/kernel-6.6/Makefile"
-          mtxt = open(mk).read()
-          mtxt = re.sub(
-              r"^KERNELRELEASE = .*",
-              "KERNELRELEASE = 6.6.89-android15-8-abA055FXXSHDZF1-4k",
+          # A. Bypass same_magic() di kernel/module/main.c agar modul pabrik (-abA055FXXSHDZF1-4k) & modul baru 100% diterima!
+          mc = "kernel/kernel-6.6/kernel/module/main.c"
+          mtxt = open(mc).read()
+          mtxt_new = re.sub(
+              r"(static bool same_magic\([\s\S]*?\{)",
+              r"\1\n\treturn true;",
               mtxt,
-              flags=re.M
+              count=1
           )
-          open(mk, "w").write(mtxt)
-          print("[OK] KERNELRELEASE dikunci ke 6.6.89-android15-8-abA055FXXSHDZF1-4k")
+          assert "return true;" in mtxt_new, "Gagal patch same_magic di kernel/module/main.c!"
+          open(mc, "w").write(mtxt_new)
+          print("[OK] Universal vermagic bypass (same_magic -> true) aktif!")
 
-          # C. Bypass penolakan CRC modversions + vermagic check di kernel/module/ agar 276 modul pabrik 100% lolos!
+          # B. Bypass check_version() CRC modversions di kernel/module/version.c
           vc = "kernel/kernel-6.6/kernel/module/version.c"
           vtxt = open(vc).read()
-          vtxt_new = re.sub(r"(int check_version\([\s\S]*?\{)", r"\1\n\treturn 1;", vtxt, count=1)
-          assert "return 1;" in vtxt_new, "Gagal patch check_version!"
+          vtxt_new = re.sub(
+              r"(int check_version\([\s\S]*?\{)",
+              r"\1\n\treturn 1;",
+              vtxt,
+              count=1
+          )
+          assert "return 1;" in vtxt_new, "Gagal patch check_version di kernel/module/version.c!"
           open(vc, "w").write(vtxt_new)
-          print("[OK] Bypass check_version() modversions aktif")
+          print("[OK] Universal CRC modversions bypass (check_version -> 1) aktif!")
 
-          # D. Pindahkan field SYSVIPC ke ekor paling bawah struct task_struct (0 byte pergeseran offset task_turbo/scheduler!)
+          # C. Pindahkan SYSVIPC ke ekor paling bawah struct task_struct (0 byte pergeseran offset task_turbo/scheduler!)
           sh = "kernel/kernel-6.6/include/linux/sched.h"
           stxt = open(sh).read()
           pat_ipc = re.compile(r"#ifdef CONFIG_SYSVIPC\s+struct sysv_sem\s+sysvsem;\s+struct sysv_shm\s+sysvshm;\s+#endif")
@@ -119,7 +104,7 @@ jobs:
           ipc_safe = "\n#if defined(CONFIG_SYSVIPC) && !defined(__GENKSYMS__)\n\tstruct sysv_sem\t\t\tsysvsem;\n\tstruct sysv_shm\t\t\tsysvshm;\n#endif\n"
           stxt = stxt.replace(tail_anchor, ipc_safe + tail_anchor, 1)
           open(sh, "w").write(stxt)
-          print("[OK] Field SYSVIPC dipindah aman di ekor task_struct")
+          print("[OK] Field SYSVIPC aman di ekor task_struct!")
           '
 
       - name: 6. Pasang KernelSU-Next v3.4.2 & Daftarkan 39 Modul Resmi
@@ -190,8 +175,6 @@ jobs:
       - name: 7. Suntik Paket NetHunter FULL Arsenal (Sinkron KMI Wi-Fi Pabrik DZF1)
         run: |
           printf "%s\n" \
-            'CONFIG_LOCALVERSION="-4k"' \
-            '# CONFIG_LOCALVERSION_AUTO is not set' \
             'CONFIG_KSU=y' 'CONFIG_KPROBES=y' 'CONFIG_HAVE_KPROBES=y' 'CONFIG_KPROBE_EVENTS=y' \
             'CONFIG_SYSVIPC=y' 'CONFIG_USB_ACM=m' 'CONFIG_USB_SERIAL=m' 'CONFIG_USB_SERIAL_GENERIC=y' \
             'CONFIG_USB_SERIAL_CH341=m' 'CONFIG_USB_SERIAL_CP210X=m' 'CONFIG_USB_SERIAL_FTDI_SIO=m' \
@@ -213,7 +196,7 @@ jobs:
           find . -type f -name "gki_defconfig" -exec sh -c 'chmod 666 "$1" && cat /tmp/nh_configs.txt >> "$1"' _ {} \;
           find . -type f -name "mt6768_overlay.config" -exec sh -c 'chmod 666 "$1" && cat /tmp/nh_configs.txt >> "$1"' _ {} \;
 
-      - name: 8. Eksekusi Masak Kernel & Validasi Vermagic DZF1
+      - name: 8. Eksekusi Masak Kernel & Siapkan RAW Image
         run: |
           set -o pipefail
           chmod +x build_kernel.sh
@@ -230,15 +213,14 @@ jobs:
           else
             cp "$RAW_IMG" /tmp/final_out/Image
           fi
-          VER_STR=$(strings /tmp/final_out/Image | grep -m 1 "Linux version 6.6.89")
-          echo "[*] STRING KERNEL MATANG: $VER_STR"
-          echo "$VER_STR" | grep -q "6.6.89-android15-8-abA055FXXSHDZF1-4k" || { echo "[FATAL] String versi meleset dari pabrik DZF1!"; exit 1; }
+          file /tmp/final_out/Image
           find . -path "*/mgk_64_k66_kernel_aarch64.user/*.ko" -exec cp {} /tmp/final_out/modules/ \;
+          ls -lh /tmp/final_out/
 
-      - name: 9. Upload Hasil Masakan v2 (KMI Safe DZF1)
+      - name: 9. Upload Hasil Masakan v3 Final (Universal KMI Safe)
         uses: actions/upload-artifact@v4
         with:
-          name: NetHunter-TOTALITAS-KSUNext-A05-6.6.89-v2-DZF1
+          name: NetHunter-TOTALITAS-KSUNext-A05-6.6.89-v3-Final
           path: |
             /tmp/final_out/Image
             /tmp/final_out/modules/*.ko
