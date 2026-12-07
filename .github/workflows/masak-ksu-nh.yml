@@ -85,15 +85,15 @@ jobs:
           python3 -c '
           import glob, re
 
-          # 1. Hapus aturan rockpi4_no_kgdb sampah di kernel/kernel-6.6/BUILD.bazel agar tidak pernah bentrok
+          # 1. Bersihkan duplikat virtio_pci_legacy_dev.ko & tls.ko dari BUILD.bazel (aturan rockpi4_no_kgdb baris 608)
           bpath = "kernel/kernel-6.6/BUILD.bazel"
           btxt = open(bpath).read()
-          btxt_clean = re.sub(r"filegroup\(\s*name\s*=\s*\"rockpi4_no_kgdb\"[\s\S]*?\)\n", "", btxt)
-          if btxt_clean != btxt:
-              open(bpath, "w").write(btxt_clean)
-              print("BERSIHKAN ATURAN SAMPAH rockpi4_no_kgdb OK")
+          for dup in ("drivers/virtio/virtio_pci_legacy_dev.ko", "net/tls/tls.ko"):
+              btxt = re.sub(r"\s*\"" + re.escape(dup) + r"\",?\n?", "\n", btxt)
+          open(bpath, "w").write(btxt)
+          print("BERSIHKAN DUPLIKAT rockpi4_no_kgdb DI BUILD.bazel OK")
 
-          # 2. Suntik 39 modul baru ke semua file daftar modul (persis alur awal yang sukses!)
+          # 2. Suntik 39 modul ke daftar modul utama GKI (anti-duplikat)
           mods = [
               "drivers/bluetooth/btrtl.ko", "drivers/net/wireless/ralink/rt2x00/rt2500usb.ko",
               "drivers/net/wireless/ath/carl9170/carl9170.ko", "drivers/bluetooth/hci_vhci.ko",
