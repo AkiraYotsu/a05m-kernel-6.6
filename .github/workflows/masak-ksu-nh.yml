@@ -109,26 +109,25 @@ jobs:
               "drivers/bluetooth/btusb.ko", "drivers/usb/serial/pl2303.ko",
               "drivers/net/wireless/realtek/rtw88/rtw88_8822c.ko", "drivers/net/wireless/realtek/rtl818x/rtl8187/rtl8187.ko",
               "drivers/net/wireless/mediatek/mt7601u/mt7601u.ko", "drivers/usb/serial/cp210x.ko",
-              "drivers/misc/eeprom/eeprom_93cx6.ko"
-              "drivers/usb/serial/cp210x.ko",
-              "drivers/misc/eeprom/eeprom_93cx6.ko",
-              "drivers/virtio/virtio_pci_legacy_dev.ko",
+              "drivers/misc/eeprom/eeprom_93cx6.ko", "drivers/virtio/virtio_pci_legacy_dev.ko",
               "net/tls/tls.ko"
           ]
-
           anc = "\"drivers/usb/class/cdc-acm.ko\""
           for path in glob.glob("kernel/**/*", recursive=True):
               if not (path.endswith(".bzl") or path.endswith("BUILD.bazel") or "modules" in path):
                   continue
               try:
                   txt = open(path).read()
-                  if anc in txt and "ch341.ko" not in txt:
-                      ins = ",\n    ".join(f"\"{m}\"" for m in mods)
-                      open(path, "w").write(txt.replace(anc, f"{anc},\n    {ins}"))
-                      print("SUKSES SUNTIK 37 MODUL DI:", path)
+                  if anc in txt:
+                      missing = [m for m in mods if f"\"{m}\"" not in txt]
+                      if missing:
+                          ins = ",\n    ".join(f"\"{m}\"" for m in missing)
+                          open(path, "w").write(txt.replace(anc, f"{anc},\n    {ins}"))
+                          print(f"SUKSES SUNTIK {len(missing)} MODUL BARU DI:", path)
               except Exception:
                   pass
           '
+
       - name: 6. Suntik Paket TOTALITAS NetHunter FULL Arsenal
         run: |
           printf "%s\n" \
