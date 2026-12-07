@@ -43,15 +43,10 @@ jobs:
           subprocess.check_call(["git", "checkout", "-f", target])
           '
           rm -rf .git
-
-          # Hapus semua file Bazel & build.config dari sumber baru sebelum rsync
-          # supaya seluruh aturan Bazel (.bzl & BUILD.bazel) asli repo kamu tetap utuh 100%!
           find /tmp/k66_src -type f \( -name "*.bzl" -o -name "BUILD.bazel" -o -name "BUILD" -o -name "build.config*" \) -delete
-
           cd "$GITHUB_WORKSPACE"
           rsync -a /tmp/k66_src/ kernel/kernel-6.6/
           rm -rf /tmp/k66_src
-
           SUB=$(grep -E '^SUBLEVEL = ' kernel/kernel-6.6/Makefile | awk '{print $3}')
           echo "[*] TERKONFIRMASI VERSI KERNEL AKTIF: 6.6.${SUB}"
           test "$SUB" = "89" || { echo "[FATAL] Versi 6.6.${SUB} bukan 6.6.89!"; exit 1; }
@@ -113,7 +108,7 @@ jobs:
               "net/tls/tls.ko"
           ]
           anc = "\"drivers/usb/class/cdc-acm.ko\""
-          for path in glob.glob("kernel/**/*", recursive=True):
+          for path in glob.glob("kernel/kernel_device_modules-6.6/**/*", recursive=True):
               if not (path.endswith(".bzl") or path.endswith("BUILD.bazel") or "modules" in path):
                   continue
               try:
@@ -127,7 +122,6 @@ jobs:
               except Exception:
                   pass
           '
-
       - name: 6. Suntik Paket TOTALITAS NetHunter FULL Arsenal
         run: |
           printf "%s\n" \
@@ -153,7 +147,7 @@ jobs:
           find . -type f -name "gki_defconfig" -exec sh -c 'chmod 666 "$1" && cat /tmp/nh_configs.txt >> "$1"' _ {} \;
           find . -type f -name "mt6768_overlay.config" -exec sh -c 'chmod 666 "$1" && cat /tmp/nh_configs.txt >> "$1"' _ {} \;
 
-      - name: 7. Eksekusi Masak Kernel & Validasi Artefak
+      - name: 7. Eksekusi Masak Kernel & Validasi RAW Image
         run: |
           set -o pipefail
           chmod +x build_kernel.sh
@@ -162,13 +156,23 @@ jobs:
             grep -E -i -A 15 "error:|not copied|unable to find|failed" build.log | tail -n 50
             exit 1
           fi
+          mkdir -p /tmp/final_out/modules
+          RAW_IMG=$(find . -path "*/mgk_64_k66_kernel_aarch64.user/Image" | head -n 1)
+          if [ -z "$RAW_IMG" ]; then
+            GZ_IMG=$(find . -path "*/mgk_64_k66_kernel_aarch64.user/Image.gz" | head -n 1)
+            test -n "$GZ_IMG" || { echo "[FATAL] Image maupun Image.gz tidak ditemukan!"; exit 1; }
+            gunzip -c "$GZ_IMG" > /tmp/final_out/Image
+          else
+            cp "$RAW_IMG" /tmp/final_out/Image
+          fi
+          file /tmp/final_out/Image
+          find . -path "*/mgk_64_k66_kernel_aarch64.user/*.ko" -exec cp {} /tmp/final_out/modules/ \;
+          ls -lh /tmp/final_out/
 
-      - name: 8. Upload Hasil Masakan (AnyKernel3 Zip, Image & Semua Modul .ko)
-        if: always()
+      - name: 8. Upload Hasil Masakan (RAW Image + Semua Modul .ko)
         uses: actions/upload-artifact@v4
         with:
           name: NetHunter-TOTALITAS-KSUNext-A05-6.6.89
           path: |
-            *.zip
-            **/mgk_64_k66_kernel_aarch64.user/Image*
-            **/mgk_64_k66_kernel_aarch64.user/*.ko
+            /tmp/final_out/Image
+            /tmp/final_out/modules/*.ko
