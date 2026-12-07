@@ -83,7 +83,17 @@ jobs:
           done
 
           python3 -c '
-          import glob
+          import glob, re
+
+          # 1. Hapus aturan rockpi4_no_kgdb sampah di kernel/kernel-6.6/BUILD.bazel agar tidak pernah bentrok
+          bpath = "kernel/kernel-6.6/BUILD.bazel"
+          btxt = open(bpath).read()
+          btxt_clean = re.sub(r"filegroup\(\s*name\s*=\s*\"rockpi4_no_kgdb\"[\s\S]*?\)\n", "", btxt)
+          if btxt_clean != btxt:
+              open(bpath, "w").write(btxt_clean)
+              print("BERSIHKAN ATURAN SAMPAH rockpi4_no_kgdb OK")
+
+          # 2. Suntik 39 modul baru ke semua file daftar modul (persis alur awal yang sukses!)
           mods = [
               "drivers/bluetooth/btrtl.ko", "drivers/net/wireless/ralink/rt2x00/rt2500usb.ko",
               "drivers/net/wireless/ath/carl9170/carl9170.ko", "drivers/bluetooth/hci_vhci.ko",
@@ -109,10 +119,8 @@ jobs:
           ]
           anc = "\"drivers/usb/class/cdc-acm.ko\""
           total = 0
-          for path in glob.glob("kernel/**/*", recursive=True):
-              if path.endswith("kernel-6.6/modules.bzl"):
-                  continue
-              if not (path.endswith(".bzl") or path.endswith("BUILD.bazel")):
+          for path in glob.glob("**/*", recursive=True):
+              if not (path.endswith(".bzl") or path.endswith("BUILD.bazel") or "modules" in path):
                   continue
               try:
                   txt = open(path).read()
@@ -125,8 +133,9 @@ jobs:
                           total += 1
               except Exception:
                   pass
-          assert total > 0, "Target file .bzl berisi cdc-acm.ko tidak ditemukan!"
+          assert total > 0, "File target berisi cdc-acm.ko tidak ditemukan!"
           '
+
       - name: 6. Suntik Paket TOTALITAS NetHunter FULL Arsenal
         run: |
           printf "%s\n" \
