@@ -108,8 +108,11 @@ jobs:
               "net/tls/tls.ko"
           ]
           anc = "\"drivers/usb/class/cdc-acm.ko\""
-          for path in glob.glob("kernel/kernel_device_modules-6.6/**/*", recursive=True):
-              if not (path.endswith(".bzl") or path.endswith("BUILD.bazel") or "modules" in path):
+          total = 0
+          for path in glob.glob("kernel/**/*", recursive=True):
+              if path.endswith("kernel-6.6/modules.bzl"):
+                  continue
+              if not (path.endswith(".bzl") or path.endswith("BUILD.bazel")):
                   continue
               try:
                   txt = open(path).read()
@@ -119,8 +122,10 @@ jobs:
                           ins = ",\n    ".join(f"\"{m}\"" for m in missing)
                           open(path, "w").write(txt.replace(anc, f"{anc},\n    {ins}"))
                           print(f"SUKSES SUNTIK {len(missing)} MODUL BARU DI:", path)
+                          total += 1
               except Exception:
                   pass
+          assert total > 0, "Target file .bzl berisi cdc-acm.ko tidak ditemukan!"
           '
       - name: 6. Suntik Paket TOTALITAS NetHunter FULL Arsenal
         run: |
