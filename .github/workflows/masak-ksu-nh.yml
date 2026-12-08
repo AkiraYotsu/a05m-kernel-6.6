@@ -194,7 +194,12 @@ jobs:
             'CONFIG_RTW88_8822CU=m' 'CONFIG_RTW88_8821CU=m' 'CONFIG_WLAN_VENDOR_ZYDAS=y' \
             'CONFIG_ZD1211RW=m' > /tmp/nh_configs.txt
           find . -type f -name "gki_defconfig" -exec sh -c 'chmod 666 "$1" && cat /tmp/nh_configs.txt >> "$1"' _ {} \;
-          find . -type f -name "mt6768_overlay.config" -exec sh -c 'chmod 666 "$1" && cat /tmp/nh_configs.txt >> "$1"' _ {} \;
+          find . -type f -name "mt6768_overlay.config" -exec sh -c 'chmod 666 "$1" && cat /tmp/nh_configs.txt >> "$1"' 
+          find . -type f \( -name "*defconfig*" -o -name "*.config" \) -exec sed -i '/CONFIG_LOCALVERSION/d' {} +
+          printf 'CONFIG_LOCALVERSION="-AkiraYotsu-NH"\n# CONFIG_LOCALVERSION_AUTO is not set\n' >> kernel/kernel-6.6/arch/arm64/configs/gki_defconfig
+          printf 'CONFIG_LOCALVERSION="-AkiraYotsu-NH"\n# CONFIG_LOCALVERSION_AUTO is not set\n' >> kernel/kernel_device_modules-6.6/arch/arm64/configs/mgk_64_k66_defconfig 2>/dev/null || true
+          find . -type f -name "mt6768_overlay.config" -exec sh -c 'printf "CONFIG_LOCALVERSION=\"-AkiraYotsu-NH\"\n# CONFIG_LOCALVERSION_AUTO is not set\n" >> "$1"' _ {} \;
+          sed -i 's/printf "%s" -dirty/true/g' kernel/kernel-6.6/scripts/setlocalversion
 
       - name: 8. Eksekusi Masak Kernel & Siapkan RAW Image
         run: |
