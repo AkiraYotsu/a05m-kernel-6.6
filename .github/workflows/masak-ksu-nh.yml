@@ -172,34 +172,61 @@ jobs:
                   pass
           assert total > 0, "File target cdc-acm.ko tidak ditemukan!"
           '
-      - name: 7. Suntik Paket NetHunter FULL Arsenal (Sinkron KMI Wi-Fi Pabrik DZF1)
+      - name: 7. Suntik Paket NetHunter FULL Arsenal + Custom Branding Nama Kernel
         run: |
-          printf "%s\n" \
-            'CONFIG_KSU=y' 'CONFIG_KPROBES=y' 'CONFIG_HAVE_KPROBES=y' 'CONFIG_KPROBE_EVENTS=y' \
-            'CONFIG_SYSVIPC=y' 'CONFIG_USB_ACM=m' 'CONFIG_USB_SERIAL=m' 'CONFIG_USB_SERIAL_GENERIC=y' \
-            'CONFIG_USB_SERIAL_CH341=m' 'CONFIG_USB_SERIAL_CP210X=m' 'CONFIG_USB_SERIAL_FTDI_SIO=m' \
-            'CONFIG_USB_SERIAL_PL2303=m' 'CONFIG_USB_SERIAL_ARK3116=m' 'CONFIG_USB_CONFIGFS_F_HID=y' \
-            'CONFIG_USB_CONFIGFS_RNDIS=y' 'CONFIG_USB_CONFIGFS_ECM=y' 'CONFIG_USB_CONFIGFS_NCM=y' \
-            'CONFIG_USB_CONFIGFS_MASS_STORAGE=y' 'CONFIG_HIDRAW=y' 'CONFIG_USB_HIDDEV=y' \
-            'CONFIG_BT_RFCOMM=m' 'CONFIG_BT_RFCOMM_TTY=y' 'CONFIG_BT_HCIBTUSB=m' \
-            'CONFIG_BT_HCIBTUSB_BCM=y' 'CONFIG_BT_HCIBTUSB_RTL=y' 'CONFIG_BT_HCIVHCI=m' \
-            'CONFIG_WLAN_VENDOR_ATH=y' 'CONFIG_ATH_CARDS=m' 'CONFIG_ATH9K_HTC=m' 'CONFIG_CARL9170=m' \
-            'CONFIG_WLAN_VENDOR_RALINK=y' 'CONFIG_RT2X00=m' 'CONFIG_RT2500USB=m' \
-            'CONFIG_RT73USB=m' 'CONFIG_RT2800USB=m' 'CONFIG_RT2800USB_RT33XX=y' \
-            'CONFIG_RT2800USB_RT35XX=y' 'CONFIG_RT2800USB_RT3573=y' 'CONFIG_RT2800USB_RT53XX=y' \
-            'CONFIG_RT2800USB_RT55XX=y' 'CONFIG_RT2800USB_UNKNOWN=y' 'CONFIG_WLAN_VENDOR_MEDIATEK=y' \
-            'CONFIG_MT7601U=m' 'CONFIG_WLAN_VENDOR_REALTEK=y' 'CONFIG_RTL8187=m' \
-            'CONFIG_RTL_CARDS=m' 'CONFIG_RTL8192CU=m' 'CONFIG_RTL8XXXU=m' \
-            'CONFIG_RTL8XXXU_UNTESTED=y' 'CONFIG_RTW88=m' 'CONFIG_RTW88_8822BU=m' \
-            'CONFIG_RTW88_8822CU=m' 'CONFIG_RTW88_8821CU=m' 'CONFIG_WLAN_VENDOR_ZYDAS=y' \
-            'CONFIG_ZD1211RW=m' > /tmp/nh_configs.txt
-          find . -type f -name "gki_defconfig" -exec sh -c 'chmod 666 "$1" && cat /tmp/nh_configs.txt >> "$1"' _ {} \;
-          find . -type f -name "mt6768_overlay.config" -exec sh -c 'chmod 666 "$1" && cat /tmp/nh_configs.txt >> "$1"' 
-          find . -type f \( -name "*defconfig*" -o -name "*.config" \) -exec sed -i '/CONFIG_LOCALVERSION/d' {} +
-          printf 'CONFIG_LOCALVERSION="-AkiraYotsu-NH"\n# CONFIG_LOCALVERSION_AUTO is not set\n' >> kernel/kernel-6.6/arch/arm64/configs/gki_defconfig
-          printf 'CONFIG_LOCALVERSION="-AkiraYotsu-NH"\n# CONFIG_LOCALVERSION_AUTO is not set\n' >> kernel/kernel_device_modules-6.6/arch/arm64/configs/mgk_64_k66_defconfig 2>/dev/null || true
-          find . -type f -name "mt6768_overlay.config" -exec sh -c 'printf "CONFIG_LOCALVERSION=\"-AkiraYotsu-NH\"\n# CONFIG_LOCALVERSION_AUTO is not set\n" >> "$1"' _ {} \;
-          sed -i 's/printf "%s" -dirty/true/g' kernel/kernel-6.6/scripts/setlocalversion
+          python3 -c '
+          import glob, os, re
+
+          CUSTOM_NAME = "-AkiraYotsu-NH"
+
+          # 1. Hapus tambahan "-dirty" di scripts/setlocalversion
+          slv = "kernel/kernel-6.6/scripts/setlocalversion"
+          if os.path.exists(slv):
+              st = open(slv).read().replace("printf \"%s\" -dirty", "true")
+              open(slv, "w").write(st)
+
+          # 2. Bersihkan CONFIG_LOCALVERSION="Shinigami-V1" lama di semua file config repo
+          for p in glob.glob("**/*config*", recursive=True):
+              if not os.path.isfile(p) or ".git" in p:
+                  continue
+              if p.endswith(("_defconfig", ".config")):
+                  os.chmod(p, 0o666)
+                  txt = open(p, errors="ignore").read()
+                  if "LOCALVERSION" in txt or "Shinigami" in txt:
+                      txt = re.sub(r"^.*CONFIG_LOCALVERSION.*$\n?", "", txt, flags=re.M)
+                      open(p, "w").write(txt)
+
+          # 3. Suntik Config NetHunter FULL + Nama Custom kita ke gki_defconfig & mt6768_overlay.config
+          cfgs = [
+              f"CONFIG_LOCALVERSION=\"{CUSTOM_NAME}\"",
+              "# CONFIG_LOCALVERSION_AUTO is not set",
+              "CONFIG_KSU=y", "CONFIG_KPROBES=y", "CONFIG_HAVE_KPROBES=y", "CONFIG_KPROBE_EVENTS=y",
+              "CONFIG_SYSVIPC=y", "CONFIG_USB_ACM=m", "CONFIG_USB_SERIAL=m", "CONFIG_USB_SERIAL_GENERIC=y",
+              "CONFIG_USB_SERIAL_CH341=m", "CONFIG_USB_SERIAL_CP210X=m", "CONFIG_USB_SERIAL_FTDI_SIO=m",
+              "CONFIG_USB_SERIAL_PL2303=m", "CONFIG_USB_SERIAL_ARK3116=m", "CONFIG_USB_CONFIGFS_F_HID=y",
+              "CONFIG_USB_CONFIGFS_RNDIS=y", "CONFIG_USB_CONFIGFS_ECM=y", "CONFIG_USB_CONFIGFS_NCM=y",
+              "CONFIG_USB_CONFIGFS_MASS_STORAGE=y", "CONFIG_HIDRAW=y", "CONFIG_USB_HIDDEV=y",
+              "CONFIG_BT_RFCOMM=m", "CONFIG_BT_RFCOMM_TTY=y", "CONFIG_BT_HCIBTUSB=m",
+              "CONFIG_BT_HCIBTUSB_BCM=y", "CONFIG_BT_HCIBTUSB_RTL=y", "CONFIG_BT_HCIVHCI=m",
+              "CONFIG_WLAN_VENDOR_ATH=y", "CONFIG_ATH_CARDS=m", "CONFIG_ATH9K_HTC=m", "CONFIG_CARL9170=m",
+              "CONFIG_WLAN_VENDOR_RALINK=y", "CONFIG_RT2X00=m", "CONFIG_RT2500USB=m",
+              "CONFIG_RT73USB=m", "CONFIG_RT2800USB=m", "CONFIG_RT2800USB_RT33XX=y",
+              "CONFIG_RT2800USB_RT35XX=y", "CONFIG_RT2800USB_RT3573=y", "CONFIG_RT2800USB_RT53XX=y",
+              "CONFIG_RT2800USB_RT55XX=y", "CONFIG_RT2800USB_UNKNOWN=y", "CONFIG_WLAN_VENDOR_MEDIATEK=y",
+              "CONFIG_MT7601U=m", "CONFIG_WLAN_VENDOR_REALTEK=y", "CONFIG_RTL8187=m",
+              "CONFIG_RTL_CARDS=m", "CONFIG_RTL8192CU=m", "CONFIG_RTL8XXXU=m",
+              "CONFIG_RTL8XXXU_UNTESTED=y", "CONFIG_RTW88=m", "CONFIG_RTW88_8822BU=m",
+              "CONFIG_RTW88_8822CU=m", "CONFIG_RTW88_8821CU=m", "CONFIG_WLAN_VENDOR_ZYDAS=y",
+              "CONFIG_ZD1211RW=m"
+          ]
+          payload = "\n" + "\n".join(cfgs) + "\n"
+          for name in ("gki_defconfig", "mt6768_overlay.config"):
+              for t in glob.glob(f"**/{name}", recursive=True):
+                  os.chmod(t, 0o666)
+                  with open(t, "a") as f:
+                      f.write(payload)
+                  print("[OK] Config + Nama Custom disuntik ke:", t)
+          '
 
       - name: 8. Eksekusi Masak Kernel & Siapkan RAW Image
         run: |
